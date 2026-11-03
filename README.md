@@ -5,8 +5,8 @@ catálogo, construir y arreglar, y además migrar desde n8n, Make o Zapier, mont
 agente de voz y llevar la cuenta— y los comandos para conectar el MCP de la plataforma, que es
 lo que convierte esas instrucciones en cambios reales sobre un lienzo.
 
-Sólo para **Claude Code**: los comandos usan `claude mcp add` para registrar el servidor, que no
-es portable a otros clientes.
+Los comandos de conexión son de **Claude Code** (usan `claude mcp add`). Las skills valen también
+en Claude (cowork); allí el MCP se añade como conector: ver [Desde cowork](#desde-cowork).
 
 ## Instalar
 
@@ -108,6 +108,19 @@ causa.
 
 **No escribas la key en el chat**: lo que se teclea ahí queda en la transcripción de la
 conversación y viaja al modelo en cada turno.
+
+### Desde cowork
+
+En Claude (la app y cowork) el plugin llega desde la biblioteca de tu organización y trae las
+skills, pero `/nappai:connect` no sirve: no hay `claude mcp add`. El MCP se añade como
+**conector** en claude.ai (*Configuración → Conectores → Añadir conector personalizado*) con la
+URL `https://<host>/flow-editor-mcp/mcp`, y se inicia sesión con tu cuenta de NappAI.
+
+Un conector sólo hace OAuth: no puede mandar la API key. Para eso el despliegue tiene que tener
+configurados `NAPPAI_MCP_OAUTH_ISSUER` (el IdentityServer) y `NAPPAI_MCP_PUBLIC_URL` (la URL
+pública del MCP); sin ellos el servidor contesta 401 y el conector no encuentra dónde iniciar
+sesión. Se comprueba con `curl https://<host>/.well-known/oauth-protected-resource/flow-editor-mcp/mcp`,
+que debe devolver un JSON con `authorization_servers`.
 
 ## Los comandos
 
