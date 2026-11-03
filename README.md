@@ -24,8 +24,43 @@ curl -fsSL -H "x-api-key: $NAPPAI_API_KEY" \
   https://<host>/api/v2/claude-plugin/nappai.tar.gz | tar xz -C ~/.claude/skills/
 ```
 
-Traen lo mismo. La diferencia es que la primera se actualiza con `claude plugin update` y la
-segunda repitiendo el `curl`.
+Traen lo mismo. La diferencia es que la primera se puede actualizar sola y la segunda sólo
+repitiendo el `curl`.
+
+### Que se actualice solo
+
+Claude Code no actualiza solo los plugins de marketplaces de terceros: hay que activarlo una vez.
+En una sesión, `/plugin` → **Marketplaces** → `napptilus` → **Enable auto-update**. O, en
+`~/.claude/settings.json`, añade `"autoUpdate": true` a la entrada que dejó el
+`marketplace add`:
+
+```json
+"extraKnownMarketplaces": {
+  "napptilus": {
+    "source": { "source": "github", "repo": "nappai-dev/nappai-plugin" },
+    "autoUpdate": true
+  }
+}
+```
+
+Con eso, al poco de empezar cada sesión Claude Code mira si hay versión nueva y la descarga; se
+carga en la sesión siguiente o con `/reload-plugins`. Sin activarlo, `claude plugin update
+nappai@napptilus` la trae a mano.
+
+### Si lo instalaste desde `Kosmo00/nappai-plugin`
+
+El plugin se mudó a `nappai-dev/nappai-plugin`. El repositorio antiguo ya sólo redirige aquí, así
+que tu instalación sigue recibiendo versiones nuevas (`claude plugin marketplace update napptilus`
+y `claude plugin update nappai@napptilus`). Pero conviene apuntar al nuevo, porque el antiguo
+dejará de mantenerse:
+
+```sh
+claude plugin marketplace remove napptilus      # desinstala el plugin; el MCP no se toca
+claude plugin marketplace add nappai-dev/nappai-plugin
+claude plugin install nappai@napptilus
+```
+
+Y vuelve a activar la actualización automática, que va con el marketplace.
 
 ## Poner en marcha
 
@@ -129,6 +164,10 @@ Las que no viajan (las de desarrollo del repo y `nappai-video`, que sólo funcio
 runner) están en `_FUERA_DEL_PLUGIN`, en `nappai/api/v2/claude_plugin.py`.
 
 Para publicar una versión nueva: subir `version` en `plugin.json`, y
+
+> **La versión manda.** Claude Code sólo entrega una actualización cuando cambia `version`: con
+> la misma versión y contenido nuevo, nadie la recibe, tampoco quien tiene la actualización
+> automática. Por eso `sincroniza.py` se niega a publicar cambios sin subirla.
 
 ```sh
 python nappai-plugin/sincroniza.py ../nappai-plugin   # el repositorio de distribución
