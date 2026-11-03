@@ -77,6 +77,21 @@ en `references/patrones.md`. Léelo antes de proponer:
   lo resuelves.
 - **Lo que no tiene par:** HubSpot, Google Docs, Pipedrive… → PyCode con su API. Dilo: es
   código a medida que escribes tú.
+- **Reintentos y «si falla» del original** (las notas de cada paso) → el **On Error** del
+  componente equivalente, no un PyCode con try/except ni un router `ok`/`error`. Las reglas de cada
+  modo están en la skill `nappai-flow-builder`.
+
+  | Original | En NappAI |
+  |---|---|
+  | `retryOnFail` / `maxTries` (n8n), `builtin:Break` (Make), Autoreplay (Zapier) | `on_error_retries` (máx. 5) y `on_error_retry_delay` (se dobla, tope 60 s) |
+  | `continueOnFail` / `continueRegularOutput` (n8n), `builtin:Ignore` (Make) | `on_error: "Continue with default value"` |
+  | `builtin:Resume` (Make) | Lo mismo, con los valores de sustitución en `on_error_default_value` |
+  | Salida «si falla» / `continueErrorOutput` (n8n), ruta de error (Make) | `on_error: "Route to Error output"` y la rama colgada de `error_output` |
+  | `builtin:Commit` / `Rollback` (Make) | `Stop flow`: no hay deshacer transaccional |
+
+  Marca con ⚠️ lo que cambia: aquí sólo se reintenta lo que seguro no llegó a hacerse (sin
+  conexión, 429, 503; nunca un 500 ni un timeout de lectura), como mucho 5 veces y con esperas de
+  segundos. Un reintento de Make cada 15 minutos no cabe: dilo y propón avisar en la rama de error.
 
 ## 3. Plan y conformidad: `nappai-plan`
 
@@ -128,7 +143,11 @@ Las seis reglas que más han fallado al construir (detalle en `references/patron
   - El flujo arranca con una entrada autosuficiente.
   - Al guardarlo, se crea la programación con `nappai_platform(kind="schedules")`, con el cron
     en **UTC**. Di la conversión: «las 8:00 de Madrid son las 6:00 UTC en verano».
-  - Los disparadores de sondeo («watch», «new row», los de Zapier) también son programaciones.
+  - Los disparadores de sondeo («watch», «new row», los de Zapier) también son programaciones,
+    salvo los que tienen disparador propio: fila nueva de MySQL o Postgres
+    (`MySQLNewRowWebhook`, `PostgresNewRowWebhook`), entrada nueva de un feed RSS
+    (`RSSNewItemWebhook`) y elemento nuevo de una API JSON (`HTTPNewItemWebhook`). Esos van en
+    el lienzo, con su intervalo en el propio nodo, y se activan al desplegar.
     Si el origen no traía la cadencia (Make no la exporta), pregúntala.
 - **Webhook.**
   - La URL CAMBIA: lo que llamaba al original tiene que apuntar a la de NappAI.

@@ -29,7 +29,7 @@ aplica en ese orden aunque los declares antes.
 tiene el nodo. Escribir encima de un prompt que alguien afinó, sin haberlo leído, es tirar
 trabajo.
 
-`nappai_catalog(action="get")` te da el contrato del componente: cuál es su campo de prompt y
+`nappai_catalog(action="get", items=[{"name": …, "operation": …}])` (la `operation` sólo si el componente tiene operaciones) te da el contrato del componente: cuál es su campo de prompt y
 qué otras entradas recibe. Un prompt que ignora que el agente tiene tools cableadas no las va a
 usar.
 
@@ -86,6 +86,11 @@ porque entonces el prompt no es el sitio:
 
 Escribir «no hagas cuentas» y «no te dejes ninguno» en el prompt está bien y ayuda, pero es un
 refuerzo de una regla que vive en el cableado. Si no está en el cableado, no está.
+
+- **Lo que el agente no debe hacer NUNCA con sus tools** («no canceles pedidos», «no borres
+  clientes»). El prompt lo pide, pero el modelo se lo puede saltar. La regla que no se salta va
+  en los Guardrails del agente (`enable_guardrails` + `guardrail_rules`; en el SKILL, «Que nunca
+  haga X» son guardrails). En el prompt, repítela como refuerzo.
 
 ## Afinar tras una respuesta mala
 

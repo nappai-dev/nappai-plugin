@@ -8,10 +8,10 @@
   "plugins": [
     {
       "name": "nappai",
-      "description": "Construir flujos NappAI desde Claude Code: las cuatro skills del asistente y los comandos para conectar el MCP de la plataforma.",
+      "description": "Construir flujos NappAI desde Claude Code: las skills del asistente y los comandos para conectar el MCP de la plataforma.",
       "source": "./",
       "category": "development",
-      "version": "0.1.0"
+      "version": "0.2.0"
     }
   ]
 }

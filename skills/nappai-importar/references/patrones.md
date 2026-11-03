@@ -183,11 +183,11 @@ La IR anota, por paso, lo que hacía el original. La traducción:
 
 | Original | En NappAI |
 |---|---|
-| `retryOnFail` / `maxTries` (n8n), `builtin:Break` (Make) | Un PyCode con reintentos (`for intento in range(n): try … except … time.sleep(espera)`). Dile al usuario que fuera de un PyCode no hay reintento automático. |
-| `continueOnFail` / `onError: continueRegularOutput`, `builtin:Ignore` | `try/except` en el PyCode que devuelve un resultado vacío o con `error`, para que el flujo siga. |
-| Salida «si falla» (`continueErrorOutput`), ruta de error de Make | Un campo `ok`/`error` en el resultado y un router con `boolean validator` hacia la rama de error. |
-| `builtin:Resume` | `try/except` que devuelve los valores de sustitución. |
-| `builtin:Commit` / `Rollback` | Sin par: explícalo. |
+| `retryOnFail` / `maxTries` (n8n), `builtin:Break` (Make) | `on_error_retries` (máx. 5) y `on_error_retry_delay` (segundos, se dobla, tope 60) en el On Error del componente. Sólo reintenta lo que seguro no se hizo (sin conexión, DNS, 429, 503): dilo si el original reintentaba ante un 500 o esperaba minutos. |
+| `continueOnFail` / `onError: continueRegularOutput`, `builtin:Ignore` | `on_error: "Continue with default value"`, con un `on_error_default_value` que el siguiente paso sepa leer (en `Data`, un JSON). |
+| Salida «si falla» (`continueErrorOutput`), ruta de error de Make | `on_error: "Route to Error output"` y la rama de error colgada de `error_output` (`Data` con `error`, `error_type`, `attempts`). Sin esa arista se porta como `Stop flow`. |
+| `builtin:Resume` | `Continue with default value` con los valores de sustitución en `on_error_default_value`. |
+| `builtin:Commit` / `Rollback` | `Stop flow` (el defecto): no hay deshacer transaccional. Explícalo. |
 | Error Trigger (flujo de errores de n8n) | Sin par directo: el historial de ejecuciones ya registra los fallos. Si quería un aviso, propón un flujo programado que lea `nappai_platform(kind="executions")`. |
 
 ## 12. Sub-flujos

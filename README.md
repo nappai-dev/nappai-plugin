@@ -1,8 +1,9 @@
 # Plugin de NappAI para Claude Code
 
-Trae las cuatro skills con las que el asistente de NappAI construye flujos —planificar,
-investigar el catálogo, construir y arreglar— y los comandos para conectar el MCP de la
-plataforma, que es lo que convierte esas instrucciones en cambios reales sobre un lienzo.
+Trae las skills con las que el asistente de NappAI construye flujos —planificar, investigar el
+catálogo, construir y arreglar, y además migrar desde n8n, Make o Zapier, montar un RAG o un
+agente de voz y llevar la cuenta— y los comandos para conectar el MCP de la plataforma, que es
+lo que convierte esas instrucciones en cambios reales sobre un lienzo.
 
 Sólo para **Claude Code**: los comandos usan `claude mcp add` para registrar el servidor, que no
 es portable a otros clientes.
@@ -12,7 +13,7 @@ es portable a otros clientes.
 Dos vías. La primera, desde el repositorio del plugin en GitHub:
 
 ```sh
-claude plugin marketplace add Kosmo00/nappai-plugin
+claude plugin marketplace add nappai-dev/nappai-plugin
 claude plugin install nappai@napptilus
 ```
 
@@ -89,6 +90,10 @@ conversación y viaja al modelo en cada turno.
 | `nappai-researcher` | Cuando hay que averiguar qué componente existe o qué espera de verdad una API |
 | `nappai-flow-builder` | Montar y configurar: topología, campos, `operation`, código y prompts |
 | `nappai-fixer` | Cuando el flujo ya está montado y falla: ejecutar, leer la traza y corregir |
+| `nappai-importar` | Para traer un flujo de n8n, Make o Zapier: lo traduce, lo construye y prueba que hace lo mismo |
+| `nappai-rag` | Un agente que responde desde documentos: elige las técnicas de recuperación y demuestra que mejoran a la básica |
+| `nappai-voz` | Agentes de voz: atender llamadas, centralitas, llamadas salientes, publicarlos y probarlos |
+| `nappai-plataforma` | La cuenta fuera del lienzo: API keys, equipo, consumo, compartir, credenciales, entornos y qué depende de qué |
 
 Se cargan solas cuando hacen falta; no hay que invocarlas.
 
@@ -120,6 +125,8 @@ Este directorio es la FUENTE. Lo que hay aquí:
 
 Las skills **no están aquí**: viven en `.claude/skills/` del repositorio, que son las mismas que
 el Dockerfile del runner copia a `/workspace/.claude/skills/`. Un solo sitio donde mantenerlas.
+Las que no viajan (las de desarrollo del repo y `nappai-video`, que sólo funciona dentro del
+runner) están en `_FUERA_DEL_PLUGIN`, en `nappai/api/v2/claude_plugin.py`.
 
 Para publicar una versión nueva: subir `version` en `plugin.json`, y
 

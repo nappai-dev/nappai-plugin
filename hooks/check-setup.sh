@@ -2,7 +2,7 @@
 # ¿Está el MCP de NappAI registrado en esta instalación?
 #
 # POR QUÉ EXISTE ESTO. El plugin se instala sin pedir credencial, así que es fácil darlo por
-# terminado y quedarse con las cuatro skills cargadas y NINGUNA tool: un asistente que habla de
+# terminado y quedarse con las skills cargadas y NINGUNA tool: un asistente que habla de
 # flujos con toda naturalidad y no puede tocar ninguno. No hay error ni aviso, sólo prosa.
 #
 # Si está registrado, CALLA. Sólo habla cuando hay algo que hacer.

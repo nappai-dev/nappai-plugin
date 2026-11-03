@@ -77,5 +77,5 @@ editor de Zapier.
 - **Las autenticaciones** (`authentication_id`): se eligen o crean en NappAI.
 - **El historial y la deduplicación interna.** Zapier recordaba qué filas o correos ya había
   visto, y eso hay que reconstruirlo (patrones §10).
-- **La «Autoreplay»** (reintentos automáticos de Zapier): se reconstruye con reintentos
-  explícitos en el PyCode (patrones §11).
+- **La «Autoreplay»** (reintentos automáticos de Zapier): se reconstruye con los reintentos
+  del On Error del componente (`on_error_retries`, patrones §11).

@@ -21,21 +21,49 @@ la respuesta solo está en el código, no la busques ahí: dilo y pregunta.
 
 ## 1. Primero el catálogo, siempre
 
-`nappai_catalog(action="search", query="…")` busca por descripción y te da el nombre exacto.
-`action="get"` te da el contrato: inputs, outputs, requeridos y valores por defecto.
-`action="docs"` te da la prosa del componente, cuando la tiene.
+El catálogo se lee en dos niveles:
 
-Las dos aceptan `names=[...]` con hasta 15 componentes y te los devuelven en UNA llamada. Úsalo
-en cuanto vayas a leer más de uno: comparar tres candidatos son tres idas y vueltas o una.
-Cuando pides varios, `docs` se queda con lo que sirve para configurar (cómo funciona,
-operaciones, campos, salidas) y quita ejemplos y consejos, y te lo dice por componente; si
-necesitas la ficha entera, pídela suelta con `name=`. (Nada que ver con el «modo lote» de un
-componente, que es `mapping_mode`.)
+- `nappai_catalog(action="search", query="…")` busca por descripción y te da la **ficha** de
+  cada candidato: nombre exacto, descripción, `operations` (qué hace cada una) y `related`
+  (componentes del mismo servicio o que suelen ir conectados). `action="list", names=[...]` te
+  da la misma ficha por nombre exacto. Con la ficha **eliges componente y operación**.
+- `action="get", items=[{"name": "…", "operation": "…"}]` te da el **contrato de esa
+  operación**: sólo los inputs, requeridos, salidas y guía que existen en ella. Los campos de
+  otras operaciones no salen, así que lo que veas como requerido lo es de verdad. Si el
+  componente tiene operaciones y no dices cuál (o te equivocas), te devuelve las válidas.
+
+`get` acepta hasta 15 elementos en `items` (puedes repetir componente con dos operaciones) y
+te los devuelve en UNA llamada: comparar tres candidatos son tres idas y vueltas o una. (Nada
+que ver con el «modo lote» de un componente, que es `mapping_mode`.)
+
+Dentro de una operación, otros desplegables siguen decidiendo qué campos hay: un campo con
+`solo_si: {"mode_input": ["By Id"]}` sólo existe con ese valor, y `requerido_si` dice cuándo es
+obligatorio; `discriminadores` lista esos desplegables con su valor por defecto. Elige primero
+el valor del discriminador y configura lo que le corresponde. `campos_dinamicos` avisa de los
+que sólo aparecen con la credencial puesta (columnas de una tabla, cabeceras de una hoja): esos
+se leen después en el nodo con `nappai_flow_inspect(scope="component")`.
 
 Esto responde la pregunta que más veces se contesta mal de memoria: **¿hay componente nativo
 para esto?** Si lo hay, no hace falta ni un APIRequest ni un PyCode, y proponer uno de esos
 cuando existe el nativo es el error más común. Si NO lo hay, tienes que poder decirlo con la
 búsqueda hecha, no como impresión.
+
+Si no hay componente nativo, mira `servidores_mcp` en la misma respuesta de la búsqueda: son
+los servidores MCP del marketplace que encajan («comprobar si un dominio está libre» →
+Find-A-Domain). Un servidor MCP para ese servicio **va antes que un PyCode**: ya está
+publicado, se conecta con una credencial y la IA del agente rellena sus argumentos. Se declara
+con su `component` (`mcp:<Servidor>`), y `nappai_catalog(action="get", items=[{"name":
+"mcp:<Servidor>"}])` te dice qué herramientas ofrece y qué autenticación pide. Prefiere los
+abiertos o con API key: los de inicio de sesión (OAuth) los tiene que conectar la persona en
+el panel. Sólo si no hay componente ni servidor MCP, la integración con esa API o web es un
+PyCode (`requests` / `beautifulsoup4`), no un APIRequest, salvo que el usuario pida un APIRequest.
+
+La excepción es el trabajo SOBRE una web, no contra una API: leer o recorrer muchas páginas,
+extraer los mismos campos de todo un catálogo o directorio, entrar con usuario y contraseña,
+rellenar formularios, descargar ficheros. Eso es el **Web Agent** (`AutonomousScraper`), que
+navega con un navegador real, guarda la sesión entre ejecuciones y devuelve los registros como
+tabla; no un PyCode con BeautifulSoup. El PyCode sigue siendo lo que toca para llamar a una API
+concreta que no tiene componente.
 
 Ojo con la diferencia: `action="get"` describe el TIPO de componente, con los valores por
 defecto del catálogo. Lo que un nodo concreto del lienzo tiene puesto lo dice

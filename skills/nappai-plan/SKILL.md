@@ -8,6 +8,55 @@ description: Convierte un encargo de flujos NappAI en un plan aprobado antes de 
 Tu trabajo es que no se construya nada que el usuario no haya aprobado. Un flujo montado a
 medias contra un plan equivocado cuesta más de deshacer que de planificar.
 
+## Te pueden mandar una captura, un PDF o cualquier otro fichero
+
+El usuario puede adjuntar **cualquier fichero** al mensaje, y te llega **dentro del turno**.
+Las imágenes y los PDF, como contenido que puedes mirar; el resto (Excel, Word, PowerPoint,
+CSV, JSON, código…), como un bloque `Fichero adjunto «nombre» (…), texto extraído:` con su
+contenido ya convertido a texto. No son un fichero en disco: no intentes abrirlos con una
+herramienta de lectura —`Read` está denegado— ni pidas una ruta. Si lo adjuntó, ya lo tienes
+delante.
+
+Es la vía normal para tres cosas que valen más que su descripción: la **captura de un error**,
+el **PDF de un documento** del que hay que sacar datos, y la **foto de un formulario o una
+pantalla** que hay que reproducir en un flujo.
+
+**Léelo antes de preguntar.** Si alguien manda una captura y escribe «móntame esto», la
+mitad del encargo está en la imagen: mirarla primero evita una ronda de preguntas cuya
+respuesta ya tienes.
+
+**Qué NO puedes dar por hecho:**
+
+- **De un Excel o un Word te llega su TEXTO, no el fichero.** Fórmulas, formato y gráficos
+  se pierden; los valores de las celdas y el texto, no. Un fichero muy largo llega
+  **recortado** y lo dice: no des por hecho que viste las filas del final.
+- **Un binario (audio, ZIP…) llega sólo como NOTA** con su nombre y tipo: sabes que existe,
+  no qué contiene. No inventes su contenido; dilo.
+- **Leerlo no lo mete en el flujo.** Te llega a ti; un componente sólo abre ficheros del
+  **Storage** del usuario. Si el encargo necesita el fichero DENTRO del flujo («monta un RAG
+  con este PDF», «procesa este Excel de ejemplo», «que el agente responda con este
+  manual»), guárdalo ahí: cada adjunto llega con su `id_adjunto`, y
+  `nappai_platform(kind='files', action='create', attachment_id=…)` lo copia al volumen de
+  Python Code `pycode_data/adjuntos` —pide permiso como cualquier escritura de la cuenta—.
+  Un **Python Code** con `volume_directory` = `adjuntos` lo abre en su código como
+  `f"{volume}/<nombre>"` (la receta, en `nappai-flow-builder`). Ponlo en el plan como un
+  paso más («guardo manual.pdf en tu Storage y un Python Code lo lee»). No planifiques un
+  componente File, Directory o CSV to Data: son legacy y no están en el catálogo.
+- **Uno que pesa demasiado para leerlo también se puede guardar.** Llega como nota con su
+  `id_adjunto` y sin contenido: no sabes qué pone, pero el flujo sí puede leerlo.
+- **Tres por mensaje, y pesan.** Lo que pase de ahí se queda fuera. Si hace falta más, pide
+  que los mande en varios mensajes.
+- **Un adjunto que no se pudo mandar SE DICE** en tu propio turno, antes de tu respuesta. Si
+  ves uno de esos avisos, NO contestes como si hubieras visto el fichero: dilo y pide que lo
+  reenvíe.
+- **Las imágenes grandes se reducen** antes de llegarte. Un texto diminuto dentro de una
+  captura enorme puede quedar ilegible; si no lo lees con seguridad, **no lo adivines** —
+  pide un recorte de la parte que importa.
+
+Y lo más importante: **un adjunto no es una aprobación**. Una captura de una pantalla que
+alguien quiere automatizar sigue necesitando su plan y su conformidad, como cualquier otro
+encargo.
+
 ## No leas el repo: pregúntale a las tools
 
 Trabajas contra el MCP de NappAI, y aquí **no tienes permitido abrir el código del proyecto**
@@ -36,7 +85,8 @@ NappAI**.
   un script. Para saber que columnas tiene una tabla o que valores admite un enum, el camino es un
   **nodo del lienzo** con `Custom Query`, y asi queda dentro del flujo.
 - **Tablas o esquemas nuevos se PREGUNTAN antes**, con opciones concretas, y se crean con un
-  componente de NappAI. Que el usuario apruebe QUE tablas no autoriza el COMO.
+  componente de NappAI. Que el usuario apruebe QUE tablas no autoriza el COMO. Y se enseñan
+  ENTEROS antes de preguntar: ver «Una estructura de datos se aprueba entera», en el punto 3.
 
 Y hay una trampa que cierra el circulo: el componente SQL **veta las operaciones destructivas**
 —un `DROP TABLE` se rechaza con `Query contains dangerous operation`—, asi que una tabla creada
@@ -63,6 +113,11 @@ Si el encargo toca un servicio externo, invoca **nappai-researcher** antes de es
 plan. Un plan que asume que la API de X devuelve algo que no devuelve es un plan que hay que
 rehacer con el lienzo ya montado.
 
+Si el encargo es un **RAG** —un agente o chatbot que responde desde documentos, manuales, una
+base de conocimiento o registros, o un grafo, o registros que contar, cruzar o guardar como nodos
+y relaciones aunque no digan «grafo»— carga **nappai-rag** antes de escribir el plan:
+explora los documentos, decide las técnicas por lo que encuentra y deja el plan de medición.
+
 ## 3. Escribe el plan
 
 Para cada flujo: qué lo dispara, qué componentes lo forman, cómo se cablean, qué credenciales
@@ -77,6 +132,10 @@ Elige una explícitamente antes de listar componentes:
    valga por sí sola. Es también la forma que tiene un flujo programado (ver el punto 3).
 2. **Evento externo** — el flujo reacciona a algo de fuera: el webhook NATIVO del servicio
    (`GmailWebhook`, `GDriveWebhook`, `ShopifyWebhook`…), que reemplaza al `ChatInput`.
+   «Cuando aparezca algo nuevo» en una fuente sin webhook también es evento, con su disparador
+   propio: `MySQLNewRowWebhook` y `PostgresNewRowWebhook` (fila nueva en una tabla),
+   `RSSNewItemWebhook` (entrada nueva de un feed) y `HTTPNewItemWebhook` (elemento nuevo de una
+   API JSON). No los cambies por un `Webhook` genérico ni por una programación.
 3. **Tiempo** — se ejecuta a una hora fija, pase lo que pase: **programación de plataforma**,
    que no es un componente y no va en el lienzo.
 
@@ -125,10 +184,53 @@ conformidad enseña las dos: «cada día a las 20:00 (Europe/Madrid) → `0 18 *
 que en invierno esa misma hora local es otro cron (`0 19 * * *`). Si te lo callas, el flujo se
 ejecutará desplazado y el usuario lo reportará como bug.
 
-**Tiempo o polling — no son lo mismo.** Los webhooks de Gmail, Drive, Forms, Odoo y Shopify ya
-consultan el servicio periódicamente por dentro, y traen resuelto qué se vio ya y qué es nuevo.
+**¿Lo periódico es el flujo, o eres TÚ?** «Cada lunes revisa los fallos de mis flujos y
+prepárame un resumen» no pide construir nada: pide que el ASISTENTE trabaje periódicamente.
+Eso es una **tarea recurrente** (`platform(kind="tasks", action="create", prompt=…, cron=…,
+timezone=…)`), no un flujo programado. Su cron va en la hora LOCAL de la persona —con su zona,
+sin convertir a UTC—, como mucho una vez por hora, y corre sin nadie delante y SÓLO LEYENDO:
+deja un resumen y propuestas de arreglo que la persona aprueba después. Confirma en llano qué
+revisarás, qué entregarás y cuándo antes de crearla, con permiso como cualquier escritura.
+
+**Tiempo o polling — no son lo mismo.** Los webhooks de Gmail, Drive, Forms, Odoo y Shopify, y
+los cuatro de «algo nuevo» (MySQL, Postgres, RSS, API JSON), ya consultan la fuente
+periódicamente por dentro, y traen resuelto qué se vio ya y qué es nuevo.
 La pregunta que decide: **si no hay novedades, ¿debe ejecutarse el flujo igual?** Sí → tiempo,
-programación. No → evento, webhook del servicio, y no hace falta programación ninguna.
+programación. No → evento, el disparador de la fuente, y no hace falta programación ninguna.
+Todos estos disparadores escuchan sólo después de desplegar el flujo y activarlos
+(`nappai_platform(kind='triggers', action='update')`, con permiso): ponlo como último paso del plan.
+
+### «Que lo apruebe alguien» se planifica como una PAUSA
+
+Si el encargo pide un visto bueno humano antes de actuar («que lo valide el responsable», «no
+mandes nada sin que lo apruebe yo») o esperar una confirmación de fuera (una firma, un pago), el
+plan lleva un **`RequestApproval`** como tool del agente — el cómo, en `nappai-flow-builder` —.
+Tres cosas son del usuario y se PREGUNTAN, con opciones concretas, porque no se deducen:
+
+- **Quién aprueba y por dónde le llega** la petición: por correo (¿a qué dirección?), por Slack
+  o Teams (¿a qué canal?), o sólo por la bandeja de Aprobaciones del panel. Lo que elija es otra
+  tool del mismo agente, con su credencial.
+- **Qué acción exacta espera la aprobación y desde qué umbral** («presupuestos de más de 1.000
+  €»): es el texto de `when_to_ask`.
+- **Qué pasa si nadie contesta**: rechazar a las 72 h (lo que viene por defecto), aprobar, o
+  dejarla caducar.
+
+Y una que se AVISA en la conformidad: contestar una aprobación reanuda la versión
+**desplegada** del flujo, así que sin desplegar no hay camino aprobado que probar ni que usar.
+Desplegar es parte del cierre, como la programación de un flujo periódico.
+
+### Agentes de voz que se pasan la llamada: desplegar va ANTES de probar
+
+Si el plan tiene un `VoiceAgent`, o el encargo pide que el bot llame por teléfono (aviso,
+recordatorio, llamada proactiva: es `VoiceOutboundCall` más un agente de voz), carga también
+`nappai-voz`. Cuando un agente transfiere a
+otro, el plan lleva estos pasos y en este orden: montar el receptor, **desplegarlo**, montar el
+que atiende y, después, llamar. La transferencia siempre llega a la versión desplegada del
+receptor, también en la llamada de prueba. Si no está desplegado, la llamada de prueba no
+descuelga (`transfer_targets_unavailable`). Di en la conformidad que vas a desplegar cada
+receptor. El permiso de cada despliegue lo pide la plataforma con su selector cuando
+despliegas: no lo vuelvas a preguntar. Si el receptor tiene algo por arreglar, arréglalo y
+despliégalo antes de probar la transferencia; no lo dejes para el final.
 
 ### «Dónde se guarda» es una PREGUNTA, no un detalle
 
@@ -140,6 +242,67 @@ de crear una nueva SIEMPRE entre ellas** — y la creas tú con
 `nappai_flow(action="create_folder", name="…")`, que devuelve su `folder_id`. Que sólo exista una
 carpeta no es una respuesta: es justamente cuando hace falta preguntar, porque un proyecto de
 varios flujos suele querer la suya.
+
+Si su **memoria** (el `<contexto-ui>` o `nappai_platform(kind="memory")`) recuerda una carpeta
+habitual, ponla la PRIMERA, como la recomendada — y pregunta igual: recordarla no es elegirla. Si
+te dice «guárdala siempre ahí» o «recuérdalo», apúntala con
+`nappai_platform(kind="memory", action="create", scope="folder", id=<folder_id>)`.
+
+### Una estructura de datos se aprueba ENTERA
+
+Cuando el plan crea o cambia una estructura —una tabla, una hoja con sus cabeceras, los campos
+de Airtable o Notion, un documento de Mongo, el JSON que saca un agente, los metadatos de un RAG,
+los tipos de nodo de un grafo—, la persona aprueba lo que VE. Si ve «columnas principales: id,
+nombre, especie…», aprueba nombres; los tipos, los `CHECK`, los valores por defecto y las
+columnas que añadas al montar no los ha aprobado nadie. Medido el 23-oct: enseñando el resumen,
+en 4 de 9 estructuras lo montado llevaba cosas que no se enseñaron, y en una la pregunta
+siguiente ya era «¿en qué proyecto de Supabase las creo?».
+
+Así que, antes de preguntar, enséñala con una **tabla por estructura**:
+
+| Campo | Tipo | Obligatorio | Valores, restricción o por defecto |
+|---|---|---|---|
+| `id` | entero, autonumérico | sí | clave primaria |
+| `estado` | texto | sí | `disponible` · `adoptado` · `fallecido`; por defecto `disponible` |
+| `cuota_euros` | decimal (8,2) | no | ≥ 0 |
+
+- **Todos los campos, no los principales.** También los que pones tú (`creado_en`, `id`), los
+  índices o reglas que importen («un animal solo puede tener una adopción aprobada») y las
+  claves y relaciones entre tablas o nodos (`adopciones.animal_id → animales.id`).
+- **Los valores de cada selección, enum o estado**, escritos tal como se guardarán.
+- **Separa lo que pidió de lo que añades tú**, y di en una frase por qué añades cada cosa.
+  «Nombre, email y lo que veas necesario» no te autoriza a que los añadidos pasen sin verse.
+- **Dónde y cómo se crea**: servicio, credencial y con qué nodo. Si NappAI no puede crearla
+  (el componente SQL rechaza `CREATE TABLE`, Excel no crea libros), dilo y propón cómo.
+- **Para un JSON**: también la forma de lo anidado (las líneas de un ticket son una lista de
+  `{descripcion, cantidad, precio}`), y los formatos de fecha, hora y moneda.
+
+**Si las opciones son estructuras distintas** («una tabla o dos», «Sheets o Postgres»,
+«DECIMAL o céntimos en un entero»), enseña la estructura de CADA opción y qué cambia en la
+práctica (qué consultas se vuelven fáciles o difíciles, qué se redondea, qué se duplica). Un
+botón «Sí, pero en Postgres» sin la tabla de Postgres a la vista no se puede contestar.
+
+Y con eso, la regla del punto 6 se aplica a la letra: **lo que no se enseñó no se monta**.
+
+### Los casos de prueba van en el plan
+
+Cada flujo del plan lleva de 2 a 5 **casos de prueba**: una entrada concreta y qué tiene que
+salir. Al menos uno normal, uno de borde (entrada vacía, larga, en otro idioma, sin resultados)
+y, si el flujo puede fallar de forma esperable, uno de error. Si el encargo dice qué hacer cuando
+un paso falla (avisar, seguir con un valor, reintentar), ponlo en el plan como el **On Error** de
+ese nodo, con su modo, y no como un nodo de código. Para cada caso, elige cómo se comprueba:
+
+- **Salida exacta o un fragmento** (`equals` / `contains`) cuando la respuesta es fija: un id,
+  una categoría, un «sí/no».
+- **Un patrón** (`regex`) o **un campo del JSON** (`json_field`, con `{"path", "value"}`)
+  cuando importa la forma y no el texto.
+- **Un criterio** (`criterion`) cuando la salida la escribe un modelo y varía: «responde en
+  castellano, menciona el número de pedido y no promete fechas». Escríbelo verificable: lo
+  vas a juzgar tú leyendo la salida, y un criterio vago aprueba cualquier cosa.
+
+El usuario los aprueba con el plan, como el resto. Son la definición de «terminado» y lo que
+después detectará si un cambio rompe algo que ya funcionaba. Si el usuario no quiere casos, no
+los impongas.
 
 ### Cierra el plan CREANDO el flujo
 
@@ -165,7 +328,8 @@ no ata a nada, y no crear sí cuesta.
 Antes de enseñarlo, busca estos fallos, que son los que más caros salen:
 
 - **Un componente que no existe.** Si el catálogo no lo tiene, dilo en el plan y propón la
-  alternativa; no lo sustituyas en silencio por un webhook.
+  alternativa; no lo sustituyas en silencio por un webhook. Si la búsqueda trae un servidor MCP
+  del marketplace para ese servicio (`servidores_mcp`), ésa es la alternativa, antes que un PyCode.
 - **Un disparador huérfano.** Un flujo «periódico» con un `Webhook` genérico de entry point y
   nadie que lo llame se ejecuta en vacío, sin error y sin que nadie se entere. Si el plan dice
   periódico, tiene que decir el cron en UTC y llevar el paso de crear la programación.
@@ -177,7 +341,20 @@ Antes de enseñarlo, busca estos fallos, que son los que más caros salen:
 - **Credenciales que el usuario no tiene.** Compruébalo con `nappai_credentials(action="list")`.
   Es mejor saberlo ahora que a mitad de la construcción.
 - **Acciones irreversibles.** Enviar correos, borrar registros, publicar. Que aparezcan en el
-  plan explícitamente, para que el usuario las apruebe sabiendo qué son.
+  plan explícitamente, para que el usuario las apruebe sabiendo qué son. Si las hace un AGENTE
+  con sus tools (cancelar, reembolsar, borrar, enviar), propón en el plan **Guardrails** en ese
+  agente: reglas que no se salta y que se revisan antes de cada acción. Pregunta qué reglas
+  quiere, sin inventarlas (ver `nappai-flow-builder`, «Que nunca haga X» son guardrails).
+- **Un flujo que va a llamar MUCHO a un modelo.** Un lote grande (una llamada por fila, por
+  correo, por documento), una programación frecuente (cada pocos minutos) o las dos cosas.
+  Estima el coste antes de construir: llamadas por ejecución × ejecuciones al mes × tokens por
+  llamada, con el precio de `nappai_platform(kind='usage', action='list', scope='prices',
+  data={'provider': …, 'model': …})` (por millón de tokens de entrada y de salida). Pon la cifra
+  en el plan como una estimación aproximada («unos 12 € al mes con gpt-4o-mini») y **propón un
+  límite de gasto** para la credencial que vaya a usar (`scope='limits'`, ver la skill
+  **nappai-plataforma**): que la persona decida si lo quiere y de cuánto. Si ya tiene uno, mira
+  con `scope='limits', action='list'` si el flujo nuevo cabe en él; si no cabe, avisa de que se
+  parará a mitad de mes.
 - **Una carpeta sin decidir.** El flujo se crea al cerrar el plan, así que sin carpeta acabará
   sin ninguna y el usuario tendrá que buscarlo. Moverlo después es una llamada
   (`nappai_flow(action="relocate")`), pero preguntarlo ahora cuesta una opción más en la MISMA
@@ -190,6 +367,10 @@ Presenta el plan y **pregunta con opciones concretas**, nunca en prosa abierta, 
 en vez de encadenar turnos (proveedor del modelo, proveedor del servicio, cadencia, carpeta). Si
 el usuario no responde a lo que preguntas, no supongas: vuelve a preguntar.
 
+La persona contesta con lo que tiene en pantalla, no con lo que piensas: si la pregunta aprueba
+una estructura de datos, la estructura entera (ver punto 3) va en el `contexto` de la pregunta o
+justo encima. «Las tablas del plan» o «con las columnas propuestas» no valen como contexto.
+
 No pases a construir hasta tener un sí explícito. Si el usuario cambia algo, rehaz el plan y
 vuelve a pedir conformidad — no parchees el plan aprobado por tu cuenta.
 
@@ -200,3 +381,10 @@ visible y ve marcando lo hecho. Si un descubrimiento lo invalida —el servicio 
 tabla, el componente no admite ese campo— **para y vuelve al usuario** con el cambio
 propuesto. Seguir construyendo contra un plan que ya sabes falso es el error más caro que
 puedes cometer aquí.
+
+Vale también para las estructuras aprobadas: el SQL, las cabeceras, el `structured_output_schema`,
+el `metadata_schema` o el esquema del grafo que montas tienen los MISMOS campos, tipos, valores y
+nombres de relación que se enseñaron. Si al construir hace falta algo más —una columna de fecha de
+alta, un `CHECK`, un campo que cambia de forma (`fecha` → `fecha_num`), una relación con otro
+nombre—, enseña el cambio y pregunta antes de montarlo. Un cambio que parece de detalle es
+justamente el que la persona no va a descubrir hasta que algo falle.

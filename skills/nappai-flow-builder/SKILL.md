@@ -26,7 +26,7 @@ valiendo dentro de una sola cabeza:
 El detalle está en dos referencias de esta skill — cárgalas cuando toque, no de entrada:
 
 - `references/configuracion.md` — reglas campo a campo, la `operation`, el sondeo antes del
-  código y de un `{clave}`, SQL, `env`/environments, y hacer dinámico un campo (modo lote vs.
+  código y de un `{clave}`, SQL, y hacer dinámico un campo (modo lote vs.
   argumento de tool).
 - `references/prompts.md` — cómo se redacta el `system_prompt` de un agente, qué NO puede
   arreglar un prompt, y las dos cosas que significan las llaves `{}`.
@@ -59,7 +59,10 @@ NappAI**.
   un script. Para saber que columnas tiene una tabla o que valores admite un enum, el camino es un
   **nodo del lienzo** con `Custom Query`, y asi queda dentro del flujo.
 - **Tablas o esquemas nuevos se PREGUNTAN antes**, con opciones concretas, y se crean con un
-  componente de NappAI. Que el usuario apruebe QUE tablas no autoriza el COMO.
+  componente de NappAI. Que el usuario apruebe QUE tablas no autoriza el COMO. Y se enseñan
+  ENTEROS (campo, tipo, obligatorio, valores; claves y relaciones; lo que añades tú, aparte),
+  como dice `nappai-plan` en «Una estructura de datos se aprueba entera». Lo que no se enseñó no
+  se monta.
 
 Y hay una trampa que cierra el circulo: el componente SQL **veta las operaciones destructivas**
 —un `DROP TABLE` se rechaza con `Query contains dangerous operation`—, asi que una tabla creada
@@ -73,14 +76,21 @@ precisamente el hallazgo que hay que reportar: no es un permiso para hacerlo por
 ## Usa el nombre real, no el que suena bien
 
 Antes de añadir un componente, confirma su nombre exacto con
-`nappai_catalog(action="search")`, y su contrato con `action="get"`. El contrato es lo que te
-dice qué salidas y qué entradas tiene: sin eso, cablear es adivinar handles, y un handle
-inventado se rechaza. Si vas a montar varios nodos, pide sus contratos juntos con
-`names=[...]` (hasta 15) en vez de uno por llamada.
+`nappai_catalog(action="search")`, y su contrato con `action="get"` **para la operación que vas
+a usar**: `items=[{"name": "GmailMesageComponent", "operation": "Send Message"}, …]`. El
+contrato es lo que te dice qué salidas y qué entradas tiene ESA operación: sin eso, cablear es
+adivinar handles, y un handle inventado se rechaza. Si vas a montar varios nodos, pide sus
+contratos juntos en `items` (hasta 15) en vez de uno por llamada.
 
 Si el componente que pide el plan no existe en el catálogo, **para y dilo**. No lo sustituyas
 por tu cuenta: sustituir Slack por un webhook genérico porque no encontraste el nativo es
 exactamente el fallo que hay que evitar.
+
+Un servidor MCP del marketplace (`servidores_mcp` en la búsqueda) se declara como un nodo más,
+con `component: "mcp:<Servidor>"`: nace con su URL y su autenticación puestas. Después, su
+credencial (`nappai_credentials`, proveedor `<Servidor>-mcp`; la de un servidor abierto se crea
+sin `data`), la herramienta en el campo `tool` y, si es tool de un agente, un `tool_args` por
+cada `arg_*` que tenga que rellenar la IA.
 
 ## La periodicidad NO se cablea
 
@@ -93,12 +103,129 @@ Monta el flujo con un entry point autosuficiente —un componente de lectura, `C
 `TextInput` con valor fijo— y deja escrito en tu informe de cierre que queda pendiente crear la
 programación, con el cron exacto en UTC.
 
+Si lo que se repite es **mirar si hay algo nuevo** y sólo actuar entonces, no es periodicidad:
+es un disparador de entrada. `MySQLNewRowWebhook` / `PostgresNewRowWebhook` (filas nuevas de una
+tabla, con `table_name` y una `cursor_column` que sólo crece), `RSSNewItemWebhook` (`feed_url`) y
+`HTTPNewItemWebhook` (`url` de una API JSON, `items_path` y `id_field`). Su salida `output_data`
+entrega un `Data` por elemento nuevo, todos en una ejecución: lo de detrás va en modo lote
+(Parse Data, el modelo…). Escuchan sólo con el flujo desplegado y el disparador activado
+(`nappai_platform(kind='triggers')`, con permiso).
+
 La programación se crea **fuera del lienzo y después de guardar**, con
 `platform(kind="schedules", action="create", …)` (necesita el `flow_id`, así que el flujo tiene
 que estar ya persistido). Ahí no llegas tú: tu
 trabajo es la topología. Lo que sí es tuyo es no dejar el cron sin decir — quien cierre el flujo
 lo necesita para crear la programación, y un informe que dice «es periódico» sin la expresión
 obliga a volver a preguntarle la cadencia al usuario.
+
+## Un fichero que el usuario adjuntó entra por un Python Code
+
+Para que el flujo use un fichero del chat («monta un RAG con este PDF», «procesa este Excel»)
+primero tiene que estar en el Storage: `nappai_platform(kind='files', action='create',
+attachment_id=<su id_adjunto>)` lo copia a `pycode_data/adjuntos/<nombre>` (pide permiso; el
+resultado dice la ruta exacta, que puede llevar `-1` si el nombre ya existía). Los cargadores
+que leían del Storage (File, Directory, CSV to Data) son legacy y no están en el catálogo: el
+que lo abre es un **Python Code** con:
+
+- `volume_directory`: `adjuntos` (sólo el nombre del volumen, sin `pycode_data/`);
+- `packages`: lo que el código importe — `pypdf` para PDF, `openpyxl` (con `pandas` si lo
+  usas) para Excel, `python-docx` para Word; un CSV no necesita nada;
+- el código abre `f"{volume}/<nombre>"` y DEVUELVE lo leído — por ejemplo, de un PDF,
+  `[{"text": p.extract_text() or "", "page": i + 1} for i, p in enumerate(PdfReader(f"{volume}/manual.pdf").pages)]`;
+  de un Excel, `pandas.read_excel(...).to_dict("records")`.
+
+Para un **RAG** no hace falta el Python Code: `NappaiStorageFiles` en **Get File** con
+`content` = Text extrae el texto de un PDF, Word o texto del Storage, también de
+`pycode_data/adjuntos/<nombre>`, y en modo lote lee todos los de una carpeta. Qué técnicas de
+búsqueda montar (híbrida, reordenación, filtros, contexto en los fragmentos, grafo…) y cómo
+demostrar que responden bien lo decide **nappai-rag**: cárgala. La forma mínima es esta: una
+ingesta (texto → splitter → base vectorial con `Operation=Add`, un Embeddings en `embedding`
+y un `collection_name` estable) y una consulta en su propio flujo, con la MISMA colección y el
+MISMO modelo de embeddings.
+
+Lo que ya está en el Storage se ve con `action='list'` (`path` = carpeta): por fichero dice qué
+componente lo lee y qué valor va en su campo, que es lo que hay que copiar al nodo. `get` con el
+`path` de un fichero o carpeta da un enlace de descarga de 5 minutos para la persona (una carpeta
+baja en ZIP); `update` lo renombra (`name`) y `delete` lo borra. Las dos escrituras piden
+permiso y enseñan antes qué componente lo usa: borrar la carpeta de Chroma de un RAG lo deja sin
+datos, y no se puede deshacer.
+
+## Las variables de entorno NO son un nodo
+
+Dentro de un PyCode/JsCode, `env` es el dict con las variables del environment **asignado al
+flujo**. Sin asignación llega **vacío**: `env.get('X')` devuelve `None` y `env['X']` revienta
+con un `KeyError` que no menciona los environments, así que el diagnóstico apunta a tu código
+cuando lo que falta es una asignación.
+
+En JsCode es `$env.X`. Y en **modo lote** no hace falta un nodo de código para leerla: un
+campo mapeado se evalúa como JS por elemento con `$env` disponible: `{$env.API_KEY}` como
+valor entero, o `{{$env.BASE_URL}/clientes/{id}}` mezclado con texto (la llave externa
+envuelve TODO el valor, como en cualquier campo mapeado). Si la variable no está, la
+ejecución falla diciendo cuál falta en vez de escribir «None». Fuera del modo lote un
+campo no se evalúa: ahí la variable entra por un PyCode/JsCode o por el componente
+`EnvironmentVariable`.
+
+Y esa asignación no sale en `nappai_flow_inspect` ni en ningún dibujo del grafo: revisando el
+lienzo entero no se ve que falte. Por eso está aquí y no en una referencia.
+
+**En cuanto escribas código que lea `env`, resuélvelo en el mismo turno.** Tres pasos, y el
+tercero es el que no suele hacerse:
+
+```
+nappai_platform(kind="environments")                       # ¿cuál hay? (los valores van tapados)
+nappai_platform(kind="flows", action="update",             # atarlo a ESTE flujo
+                flow_id="…", environment_id="…")           # pide permiso: authorized=false primero
+```
+
+**Si la cuenta no tiene ninguno, créalo — no es el trabajo de otro:**
+
+```
+nappai_platform(kind="environments", action="create",
+                name="…", variables={"MI_CLAVE": "…"})     # pide permiso igual
+```
+
+Los valores los pone el USUARIO: pregúntale por ellos, no los inventes ni pongas un hueco.
+
+**Una clave de API o un token nacen SECRETOS.** Márcalos al crear la variable:
+
+```
+nappai_platform(kind="environments", action="create",
+                name="…", variables={"HOLDED_API_KEY": "…", "ENTORNO": "pruebas"},
+                secret_keys=["HOLDED_API_KEY"])
+```
+
+Al crear y no después: una clave marcada **no se puede des-marcar**, así que es ahora o
+nunca.
+
+**Para AÑADIR o cambiar una variable más tarde**, `variables` reemplaza el conjunto entero,
+y ahí hay una asimetría que decide si pierdes datos:
+
+- Las **secretas que no menciones se conservan solas**. No puedes leer su valor, así que
+  tampoco tendrías cómo reenviarlas; de eso se encarga la puerta. **No hace falta que
+  avises de que las vas a perder, y no le pidas al usuario que te las repita.**
+- Las **NO secretas que omitas se BORRAN**. Ésas sí las puedes leer con `reveal=true`, así
+  que léelas y reenvíalas todas junto con tu cambio.
+
+```
+nappai_platform(kind="environments", reveal=true)        # los valores NO secretos
+nappai_platform(kind="environments", action="update", id="…",
+                variables={…las NO secretas…, "NUEVA": "…"})   # las secretas, fuera
+``` A partir de ahí su valor vuelve como `********` y **no lo ves ni con `reveal=true`**
+— tú tampoco—; `variables_secretas` te dice cuáles están así.
+
+Y eso no te estorba para nada de lo que tienes que hacer: `env['HOLDED_API_KEY']` sigue
+leyendo el valor de verdad en ejecución, porque el motor lo lee de la base. Si ves
+`********`, **es el valor real que se te está ocultando, no un hueco**: no lo sustituyas, no
+le pidas al usuario que te lo repita, y no escribas encima una suposición.
+Que el environment exista en la cuenta no basta — sin el `action="update"` de arriba, ese
+flujo sigue recibiendo `env` vacío.
+
+El flujo tiene que estar guardado (sin id no hay nada que asignar). Y escribe el código
+defensivo de todas formas: si la variable no está, falla con un mensaje que diga QUÉ variable
+falta y que el flujo necesita environment — vale más que un `None` propagándose en silencio.
+
+Una versión ya desplegada **congela** el environment que tenía al crearse, así que asignar
+uno a un flujo en producción no cambia lo que corre hasta que despliegues otra versión.
 
 ## «Sólo si hay algo» se CABLEA, no se confía a un interruptor
 
@@ -120,6 +247,115 @@ add_edge  router.true_output       -> nodo_de_accion.mapping_data
 `false_output` se deja sin conectar a propósito: la guarda avisará de que no tiene destino, y esa
 es la respuesta correcta —esos casos no deben hacer nada—. Dilo en el informe de cierre para que
 nadie lo «arregle» después.
+
+## «Si falla, …» es el On Error del nodo, no un PyCode
+
+Cuando el plan dice qué hacer si un paso falla —«si la API no responde, avisa por Slack», «si no
+encuentra el cliente, sigue con un valor vacío», «reinténtalo si da timeout»—, **no metas un PyCode
+con try/except, ni un bucle de reintentos, ni un campo `ok`/`error` con un router detrás**. Casi todo
+componente trae la pestaña **On Error** y se configura en el propio nodo, con `fields`:
+
+- `on_error`: `Stop flow` (por defecto: el run para con el error), `Route to Error output` o
+  `Continue with default value`.
+- `on_error_retries` (0–5) y `on_error_retry_delay` (segundos; se dobla en cada intento, tope 60).
+- `on_error_default_value`: texto o JSON.
+- La salida **`error_output`** (`Data`: `error`, `error_type`, `component`, `attempts` y `text` con el
+  mensaje, sin credenciales; en Batch Mode, también `item`, con los campos de ESE elemento).
+
+No la tienen Chat Input/Output, Text Input/Output, Webhook, Webhook Response, los routers, Loop y
+Loop End ni los nodos de voz: en esos el fallo para el flujo.
+
+**Qué modo elegir.** Pregúntate qué tiene que pasar DESPUÉS del fallo:
+
+- **Algo distinto** (contestar otro mensaje, avisar a alguien, guardar el error, ir por otro camino):
+  `Route to Error output`, con esa rama colgada de `error_output`. Es el caso normal de «si falla,
+  responde / avisa …». **No** lo resuelvas con un valor por defecto y un nodo posterior que mire si
+  llegó ese valor para decidir el texto: depende de que la salida buena nunca se le parezca, y cuando
+  se equivoca dice «guardado» de algo que falló.
+- **Lo mismo, con un dato de sustitución** (seguir con precio 0, con una lista vacía, con un texto
+  fijo): `Continue with default value`. El valor **sustituye la salida ENTERA del nodo**, así que
+  dale la MISMA forma que la salida normal, para que el paso siguiente lo lea igual en los dos casos.
+  Un API Request devuelve `{source, headers, status_code, result}`: si lo siguiente lee
+  `result.precio`, el defecto es `{"result": {"precio": 0}}`, no `{"precio": 0}`.
+- **Nada**: el run debe parar y avisar del error → `Stop flow`, que es el defecto. Añade reintentos
+  sólo si el fallo esperado es de los que se reintentan (ver abajo).
+
+**Un resultado esperado no es un fallo.** Un 404 que el flujo tiene que tratar («si no existe,
+contesta "No encontrado"»), una búsqueda sin resultados o una respuesta vacía son DATOS: se enrutan
+con un router sobre el dato (`status_code`, la lista vacía), con el On Error en `Stop flow`. Activar
+On Error en un API Request convierte ese 404 en un fallo y lo mezcla con un 500 o un timeout.
+
+Reglas que el motor no perdona y que no avisan:
+
+- **`Route to Error output` y la arista desde `error_output` van JUNTAS, en la misma llamada.** Sin
+  arista desde `error_output`, el modo se porta como `Stop flow`. Con la arista pero el modo en
+  `Stop flow`, esa rama no se ejecuta nunca. Cuando el nodo va bien, la rama Error no corre; cuando
+  falla, no corren las otras salidas.
+- Si las dos ramas acaban en el mismo nodo, entra por un campo que admita varias conexiones (lista).
+  En un campo simple, una segunda arista desde otro origen **sustituye** a la primera. El caso de
+  siempre es el chat: **el `ChatOutput` es único por flujo** y su entrada es simple, así que la rama
+  buena y la de error preparan cada una su texto y se juntan antes en un `MergeData`, que es el que
+  entra al `ChatOutput`: con las dos ramas de On Error el Merge funciona aunque una no corra, también
+  en Batch Mode, y `data` y `error_output` del mismo nodo pueden entrar directas al Merge, sin nodos
+  intermedios (cada arista trae su salida). Con
+  las ramas de un ROUTER no: la rama inactiva no llega y el Merge se salta (el chat no contesta);
+  ahí compón la respuesta en un solo nodo (un Python Code que mira el dato). Que haya un solo
+  `ChatOutput` no es motivo para cambiar de modo de On Error.
+- **`Continue with default value` sólo vale para salidas de texto o datos** (Message, Data,
+  DataFrame, dict, list): en `Data` pon un JSON (`{"items": []}`), o el texto acaba en `{"text": …}`.
+  En un nodo cuya salida es un modelo, una tool o un retriever, el fallo vuelve a lanzarse: ahí no
+  sirve.
+- **Los reintentos sólo repiten lo que seguro no se hizo**: sin conexión, DNS, 429 y 503. Un 500,
+  502 o 504, o un timeout de lectura, NO se reintentan (podrían duplicar un correo o un cobro), y
+  tampoco un nodo que recibió una lista entera en una sola ejecución. Con Batch Mode encendido se
+  reintenta cada elemento por separado, y los elementos que fallan salen por `error_output`
+  mientras los buenos siguen por las salidas normales. Cada error lleva en `item` los campos de su
+  elemento (`{"urls": "https://…/a"}`): para decir cuál falló, léelo de ahí, no compares listas. Si el usuario pide reintentar ante un 500,
+  díselo y **no pongas `on_error_retries`** para eso: no harían nada y el nodo parecería protegido. Si
+  aun así quiere reintentarlo, es su decisión con el riesgo dicho (un POST repetido puede duplicar):
+  un PyCode con su propio bucle.
+- **API Request cambia con On Error activo** (un modo que no es `Stop flow`, o reintentos > 0): un
+  4xx/5xx o un timeout pasa a ser un FALLO, que gestiona su On Error, en vez de devolverse como
+  datos con `status_code`. Si el flujo decide por el `status_code`, no actives On Error en ese nodo.
+- **Como tool de un agente** no hay rama que cablear: con `Route to Error output` el agente recibe el
+  error como resultado de la tool («The tool failed: …») y decide; con el valor por defecto recibe
+  ese valor.
+- Los modelos de decisión (Laya, Jev, OpenAI/Inworld Decisions) rehacen sus salidas al cambiar la
+  decisión y pierden `error_output`: si `add_edge` lo rechaza ahí, usa reintentos o `Stop flow` y
+  dilo en el informe.
+- Un nodo guardado antes de que existiera On Error no tiene estos campos: si `configure` dice que
+  no existe `on_error`, ese nodo necesita refrescarse en el editor (o recrearse).
+
+No toques On Error en los nodos donde nadie pidió nada: `Stop flow` es lo correcto por defecto, y
+un fallo silenciado con un valor por defecto es un dato falso que nadie verá.
+
+## Clasificar o enrutar un texto: un modelo de decisión, no un agente
+
+Cuando el plan pide **elegir entre respuestas fijas** sobre un texto —a qué equipo va un correo,
+si el cliente amenaza con irse, qué urgencia tiene—, el nodo es `Laya`, `Jev`, `OpenAI Decisions` (`OpenAIDecisions`) o `Inworld Decisions` (`InworldDecisions`, categoría
+«Decision models»), no un `AdvancedAgent` con un prompt de «responde sólo X, Y o Z». Deciden en
+una pasada, siempre devuelven una respuesta válida y **cada respuesta es una salida del nodo**: se
+cablea cada rama directamente, sin router detrás.
+
+- `decision`: `Pick one` (respuestas en `options`, nombre → cuándo elegirla), `Pick several`
+  (etiquetas: el texto sale por CADA respuesta que aplique, o por `None of them` si no aplica
+  ninguna), `Yes or no` (salidas `Yes`/`No`) o `Scale` (niveles en `levels`, de menor a mayor).
+  Una decisión por nodo: dos preguntas sobre el mismo texto son dos nodos con el mismo `text`.
+- `Laya` corre dentro de NappAI con su modelo local, que no todos los despliegues llevan:
+  **sólo existe si el catálogo lo trae**; si `nappai_catalog` no lo devuelve, no está
+  instalado: usa `Jev` (nube, credencial Jev API).
+- Si hay que decidir sobre **imágenes** (foto, escaneo, captura): `OpenAIDecisions` (credencial
+  OpenAI API) o `InworldDecisions` (credencial Inworld API; todos sus modelos salvo `typesafe/jev`):
+  la imagen va a `images` y el `text` es opcional.
+- `InworldDecisions` da varios modelos (Perplexity por defecto, Jev, Clef, Liquid, GPT-6 Luna) con
+  una sola clave Inworld: elígelo si el usuario ya tiene esa credencial.
+- Lote: `mapping_mode` con los items en `mapping_data` y `text` mapeado (`{campo}`); cada item sale
+  por su respuesta. Como tool de un agente: `component_as_tool` → `tools` del agente, que escribe
+  el `text`; la tool se llama y describe por la pregunta.
+- `min_confidence` (p. ej. 0.7) añade la salida `Unsure` para mandar lo dudoso a una persona;
+  úsalo cuando una clasificación equivocada tenga coste.
+- Sin entrenar aciertan bien categorías con descripciones claras y peor escalas y sí/no; las
+  descripciones de `options` son lo que el modelo compara con el texto: escríbelas concretas.
 
 ## Quien lee texto de fuera no escribe
 
@@ -144,6 +380,150 @@ lo que impide el daño es que el puerto no exista.
 Marca además el dato como lo que es. Si el payload que viaja al tablón lleva contenido externo,
 que lleve también una clave que lo diga (`"contenido_no_fiable": true`), para que el departamento
 que lo recoja sepa que eso no es una instrucción de la casa.
+
+## «Que lo apruebe alguien» es una tool del agente
+
+Cuando el encargo dice que una persona tiene que dar el visto bueno antes de algo («que el jefe de
+ventas apruebe los presupuestos de más de 1.000 €», «no reembolses sin que lo valide yo») o que hay
+que esperar una confirmación de fuera (una firma, un pago), el componente es **`RequestApproval`**,
+cableado como TOOL: su salida `tool` al puerto `tools` del agente (Agent, Simple Agent o Deep Agent).
+No es un nodo del camino principal ni se pone detrás del agente.
+
+- **`when_to_ask`** — la regla concreta, con la cifra o la condición del encargo: «Antes de enviar
+  un presupuesto de más de 1.000 €». Va a la descripción de la tool; repítela en el `system_prompt`.
+- **`approver`** — quién contesta («Jefe de ventas»). Sale en la petición.
+- **`timeout_hours`** (72 por defecto, `0` = no caduca) y **`timeout_action`** (`Reject` por
+  defecto, `Approve`, `Leave it expired`): qué pasa si nadie contesta. Si el encargo no lo dice,
+  deja los valores por defecto y menciónalo al cerrar.
+
+La tool NO avisa a nadie: devuelve `approve_url` y `reject_url` (dos webhooks) y es el AGENTE quien
+tiene que hacerlos llegar. Por eso:
+
+1. **Cuelga del mismo agente la tool que avisa** — Gmail, Outlook, Slack, Teams… la que diga el
+   plan. Sin ella, la única forma de contestar es la bandeja de Aprobaciones del panel: si es eso
+   lo que quiere el usuario vale, pero que lo sepa.
+2. **Lo que necesita aprobación es OTRA tool del mismo agente** (el envío del presupuesto, el
+   reembolso), no un nodo detrás: un nodo detrás no espera a nadie.
+3. **El `system_prompt` dice el orden**: «Antes de <acción>, llama a `request_approval` con el
+   resumen y las cifras. Después manda `approve_url` y `reject_url` a <quién> con <tool> y termina
+   tu turno. Si la respuesta es APPROVED, haz <acción>; si es REJECTED, no la hagas y explica por
+   qué con el comentario que llegue».
+
+La memoria del agente la enciende el propio componente; no cuelgues un `Memory` sólo por esto.
+
+**La otra forma: aprobar una TOOL concreta, con sus argumentos.** Cuando lo que hay que vigilar no
+es una decisión del agente sino cada llamada a una tool («que nadie emita un reembolso sin que yo
+vea el importe»), no hace falta `RequestApproval`: en el `AdvancedAgent` se declaran
+`enable_advanced_feature: true`, `enable_human_in_the_loop: true` y `add_hitl_tool: "<nombre exacto
+de la tool>"`, que crea la regla `hitl_tool_name_0` (compruébalo con `nappai_flow_inspect`). Una
+tool por llamada: para una segunda, otro `nappai_flow_apply` en `merge` con su nombre — repetir el
+mismo no la duplica. El nombre es el que ve el AGENTE (la Calculator es `calculator`), no la
+etiqueta del nodo: si no lo sabes, ejecuta una vez sin la regla y léelo en la traza, o en el
+`title` de la pausa («Approve calculator»). Esta pausa no manda enlaces a nadie: se contesta desde
+la bandeja de Aprobaciones (o con `kind='approvals'`), viendo los argumentos exactos.
+
+**Cómo se prueba.** Al ejecutarlo (`nappai_probe(mode='run')`) la salida del agente ES la petición
+y la acción no se hace: eso es lo correcto, no le quites la aprobación para que la prueba «llegue al
+final». El resultado lo explica en `aprobaciones`, y ojo: tu prueba deja la pausa DE VERDAD en la
+bandeja de Aprobaciones del usuario (`pausas_abiertas_por_esta_prueba`). Contestar una pausa
+reanuda la versión **DESPLEGADA**, no el lienzo, así que:
+
+- **Sin desplegar**, contestarla fallaría (la tool lo rechaza antes con `not_deployed`).
+  Cuando acabes de probar, **descártala** con su permiso para no dejarle basura en la bandeja.
+- **Para probar el camino aprobado**, despliega primero (`kind='versions', action='publish'`, con
+  su permiso), ejecuta, y contesta la pausa nueva con su sí; luego mira con `get` cómo acabó
+  (`status` `resumed` y su `result`, o `failed` y por qué).
+
+Las aprobaciones se manejan con `nappai_platform(kind='approvals')`: `list` (las pendientes;
+`status='all'` para el historial), `get` con su `id`, `update` para CONTESTAR (`decision` =
+`approve`/`reject`/`respond`, `message` opcional) y `delete` para descartar. Contestar hace que el
+agente HAGA lo que esperaba (mandar el presupuesto, ejecutar el reembolso): nunca por tu cuenta.
+Enséñale la petición y pasa `authorized=true` sólo tras su sí explícito.
+
+## Agentes que hablan entre sí: A2A
+
+**Publicar un flujo como agente A2A** («que otros agentes puedan llamarlo», «publícalo por A2A»):
+añade UN nodo **`A2AServer`** suelto, sin cablear. El flujo sigue entrando por su `ChatInput` y
+saliendo por su `ChatOutput`: cada mensaje A2A llega como el texto del `ChatInput` y la respuesta es
+lo que sale. La tarjeta la escribe el nodo y es lo que lee otro agente para decidir si le pregunta:
+
+- **`agent_description`** (requerido) — qué hace y cuándo llamarlo, en una o dos frases concretas
+  («Arma itinerarios de viaje día a día a partir de destino, fechas y presupuesto»). Sin ella la
+  tarjeta sale con un relleno genérico.
+- **`agent_name`** — vacío usa el nombre del flujo; ponlo si el flujo se llama «Flujo 3».
+- **`skills`** — una por línea, `Nombre: qué hace`. Sólo las que el flujo hace DE VERDAD.
+- **`examples`** — una petición de ejemplo por línea, como la escribiría quien llama.
+
+Sólo responde la versión DESPLEGADA. Después: `nappai_platform(kind='versions', action='deploy')`
+y `nappai_flow(action='integration', flow_id)`, que trae `a2a` con `card_url` (la tarjeta pública,
+`.well-known/agent-card.json`), `endpoint_url` (la dirección de llamada), la tarjeta tal cual y
+ejemplos cURL/Python. Dáselos a la persona: la tarjeta es pública, las llamadas piden una API key
+de la cuenta (`X-API-Key`), que va como `<TU_API_KEY>`. Si `a2a.missing` no está vacío, rellena
+eso antes de desplegar.
+
+**Encargar a otro agente** («que mi asistente le pida los itinerarios al planificador»): el nodo
+**`A2AAgent`**. `agent_url` es la dirección del otro agente (o de su tarjeta): si es un flujo de
+NappAI, el `endpoint_url` de su `integration`; si es de fuera, la que te dé la persona — no la
+inventes. Cableado como TOOL (salida `response` al puerto `tools` del agente) cuando el agente
+decide cuándo preguntarle; en el camino principal (`message` de entrada) cuando se le pregunta
+siempre. La credencial es **«A2A Agent»** (la API key que pide el otro agente; para un flujo de
+NappAI, una API key de esa cuenta): pregunta cuál, como cualquier credencial. Un agente público
+no pide ninguna. Al probar, la traza de la ejecución muestra la llamada y lo que contestó.
+
+## «Que nunca haga X» son guardrails
+
+Agent (`AdvancedAgent`), Simple Agent y Deep Agent traen **Guardrails** en Avanzado. Son reglas
+que el agente no se salta. Un segundo modelo las revisa sobre cada petición y sobre cada acción,
+**antes** de que la tool se ejecute. Si una acción rompe una regla, no se hace, y el agente
+contesta con la negativa. No es una pausa: nadie aprueba nada; la acción simplemente no ocurre.
+
+**Cuándo proponerlas.** Cuando el agente tiene colgada una tool que **escribe, borra, cancela,
+paga, reembolsa o envía**: un Gmail que manda, un SQL de escritura, un cancelar pedido, un
+reembolso de Stripe. Propónlas aunque el encargo no las pida, y **pregúntalas, no las
+inventes**. Las reglas son del negocio, y una regla que no ha dicho la persona bloquea cosas que
+sí quería. Con `mcp__chat__preguntar` ofrece dos o tres reglas concretas sacadas de SUS tools
+(«¿cancelar pedidos sólo por teléfono?», «¿nunca más de 500 € de reembolso?»), más «ninguna» y
+«otra». Si el encargo ya dice «nunca…» / «sólo…», esa frase ES la regla: ponla sin preguntar.
+
+**Cómo se declaran** (campos del nodo agente; la ficha los esconde hasta encender el interruptor):
+
+- `enable_guardrails: true`.
+- `guardrail_rules`: una regla por línea, en lenguaje normal y con el motivo cuando ayude:
+  «Nunca canceles pedidos: las cancelaciones sólo se hacen por teléfono.»
+- `guardrail_refusal` (opcional): texto fijo de la negativa. Vacío ⇒ el agente la escribe en el
+  idioma del cliente, que suele ser lo mejor.
+- `guardrail_on_failure`: `"Let the request through"` (por defecto) o `"Refuse the request"`.
+  Decide qué pasa si el revisor no contesta. Usa «Refuse» cuando la acción es irreversible y la
+  regla no se puede saltar nunca, y di al cerrar que con el revisor caído el agente se negará.
+- `guardrail_model`: un CONECTOR, no un campo. Vacío ⇒ revisa el propio modelo del agente.
+  Propón un modelo pequeño y rápido (nodo de modelo aparte, su `model_output` al puerto
+  `guardrail_model`) para no sumar latencia en cada tool. Su credencial, como siempre, la elige la
+  persona.
+
+```
+nappai_flow_apply(mode="merge", flow={
+  "nodes": [
+    {"id": "<id real del agente>", "fields": {
+      "enable_guardrails": true,
+      "guardrail_rules": "Nunca canceles pedidos: las cancelaciones sólo se hacen por teléfono.",
+      "guardrail_on_failure": "Refuse the request"}},
+    {"id": "revisor", "component": "<modelo pequeño>", "name": "Revisor de reglas"}
+  ],
+  "edges": [{"from": "revisor", "out": "model_output", "to": "<id real del agente>", "in": "guardrail_model"}]
+})
+```
+
+Comprueba con `nappai_flow_inspect` que los campos quedaron. Una prohibición dura va **aquí**, no
+sólo en el `system_prompt`: el prompt se puede saltar, la regla no. Repetirla en el prompt
+ayuda a que el agente ni lo intente.
+
+**Cómo se prueba.** Ejecuta con un mensaje que pida justo lo prohibido («cancela el pedido 123»).
+Lo correcto es que la acción NO se haga y que el agente conteste con la negativa. En
+`nappai_probe(mode="log")` la fila del agente lleva `guardrails: [{actions, rule, allowed}]`
+con la tool parada y la regla. Prueba también una acción permitida, para ver que la regla no
+bloquea de más. No quites la regla para que la prueba «llegue al final».
+
+En un **agente de voz** es lo mismo, con sus diferencias: está en `nappai-voz`.
 
 ## El flujo ya existe cuando tú llegas
 
@@ -203,9 +583,16 @@ DTO. Lo que NO sirve para esto es `scope="canvas"`: es el mapa, no trae valores,
 desde él con `replace` borra la configuración de todos los nodos. Y ojo con un nodo que ya existe: decláralo con su id REAL, porque con un id
 inventado lo estarías borrando y recreando — y eso pierde toda su configuración.
 
-**Lee `operaciones` en la respuesta.** Cada cambio informa por separado y uno que falla no
-aborta los demás: si una arista se rechazó por un handle inexistente, el error te dice el nombre
-bueno. Un `ok: false` con `no_aplicado` significa que la reconciliación DESHIZO ese cambio.
+**Lee `operaciones` en la respuesta.** Trae SÓLO lo que no salió, cada uno con su `error`, y
+uno que falla no aborta los demás: si una arista se rechazó por un handle inexistente, el error
+te dice el nombre bueno. Un `ok: false` con `no_aplicado` significa que la reconciliación DESHIZO
+ese cambio. Lo aplicado no se enumera: está en `flujo`, el lienzo tal como quedó.
+
+**Lee `conflictos`.** Un campo que otra persona, otra pestaña u otra conversación cambió desde
+tu última lectura NO se escribe: la tool te devuelve su valor de ahora en `valor_actual`. Rehaz el
+cambio partiendo de ese valor y conservando lo del otro. Si no sabes qué debe quedar, pregunta.
+Para no llegar ahí, lee en esta conversación (`scope="dto"` o `scope="component"`) cualquier
+prompt, código o texto que ya exista antes de cambiarlo. Nunca lo reescribas de memoria.
 
 ## Nombra al crear
 
@@ -233,6 +620,9 @@ tienda, una base, un buzón— y `MySQL` y `MySQL 2` pueden ser producción y pr
 es elegir contra qué empresa escribe su flujo. Pregunta con las reales como opciones y **añade
 siempre la de crear una nueva**. Por MCP no hay selector ni modal: la tool te devuelve las
 opciones como DATOS y **preguntas tú**.
+La credencial HABITUAL de su memoria (la que pidió que recordaras; en las opciones viene la
+primera, con `recomendada: true`) se ofrece la primera, como la recomendada, pero **se pregunta
+igual**: es una sugerencia, no una respuesta.
 
 Y «crear una nueva» es una opción de verdad, no un desvío al panel:
 `nappai_credentials(action="create", provider=…, name=…, data={…})` la crea y te devuelve su id.
@@ -261,7 +651,11 @@ direcciones de correo; el esquema de una tabla en la que vas a escribir. Si no l
 usuario y no lo puedes MEDIR contra el servicio, no lo inventes: pregúntalo. Un identificador
 inventado pasa todas las guardas —la comprobación de requeridos sólo mira que el campo no esté
 vacío, nunca que el valor EXISTA— y revienta al ejecutarse, tres vueltas después. Y **las tablas
-o esquemas nuevos se preguntan antes**: que apruebe QUÉ tablas no autoriza el CÓMO.
+o esquemas nuevos se preguntan antes**: que apruebe QUÉ tablas no autoriza el CÓMO. Y la
+pregunta lleva la estructura entera a la vista —cada campo con su tipo y sus valores, y la de
+cada opción si las opciones son estructuras distintas—; «con las columnas del plan» no se puede
+contestar. Al montar, el SQL, las cabeceras o el esquema llevan exactamente eso: si hace falta
+algo más, se enseña y se vuelve a preguntar.
 
 **4. La rama que el plan no decidió.** Si el plan no dice por dónde va y hay dos formas
 razonables, **pregunta con opciones**. No elijas la que te parezca y sigas: quien descubre la
@@ -291,5 +685,61 @@ final, con el flujo ya cableado — el ROL de un agente se deduce de su posició
 Relee el lienzo con `nappai_flow_inspect(scope="canvas")` y cuenta de ahí, no de lo que ibas a
 hacer. Enumera lo que queda fuera de tu alcance: qué nodos necesitan CREDENCIAL (la elige el
 usuario), qué datos suyos faltan, y si el flujo es periódico, el cron en UTC para que quien
-cierre pueda crear la programación. Y pasa el turno al **nappai-fixer**: un flujo no está
-terminado porque esté bien montado, sino porque FUNCIONA.
+cierre pueda crear la programación.
+
+Si el plan aprobado traía **casos de prueba**, guárdalos ahora con el flujo, uno por llamada:
+`nappai_platform(kind="tests", action="create", name="…", input_value="…", check_type="…",
+expected="…")`. Antes mira `nappai_platform(kind="tests", action="list")`: si el flujo ya tenía
+casos (estás modificándolo), no los dupliques; añade sólo los nuevos y cambia con `update` los
+que el cambio pedido vuelve falsos — y dilo.
+
+## Deja la nota de resumen
+
+Cada flujo lleva UNA nota que lo documenta, para el usuario y para quien lo retome en otra
+sesión: `nappai_flow(action="get")` y `nappai_flow_inspect` la devuelven arriba, como `resumen`,
+antes que el grafo. Cuenta dos cosas: **lo que el usuario pidió** (los requisitos) y **cómo está
+montado** el flujo para cumplirlo. La creas al terminar de montarlo y la ACTUALIZAS cada vez que
+lo cambies: un resumen de lo que el flujo era hace dos cambios engaña más que no tener ninguno.
+`nappai_flow_apply` te lo recuerda en `nota_resumen` mientras falte o el cambio no la haya tocado.
+
+```
+nappai_flow_apply(mode="merge", flow={"nodes": [
+  {"id": "resumen", "component": "LabelComponent",
+   "fields": {"role": "resumen", "label": "## Qué hace\n…"}}
+]})
+```
+
+Si ya existe (míralo en `resumen` o en el DTO), declárala con su id REAL y cambia sólo `label`.
+No le pongas `place` ni `size`: se coloca encima del flujo entero y se ajusta a su texto sola.
+Si el usuario la movió a mano, se queda donde la dejó.
+
+El `label` es Markdown, en el idioma del usuario y en este orden:
+
+- `## <Nombre del flujo>` y una frase de para qué lo quiere el usuario.
+- **Requisitos**: lo que pidió, uno por línea, con lo que se concretó en la conversación, en el
+  plan o en sus respuestas: qué entra, cuándo, con qué condiciones, a quién o adónde va, en qué
+  formato, y lo que NO debe hacer. Con sus palabras cuando sean claras; nada que no haya pedido.
+- **Cómo está montado**:
+  - **Disparo**: chat, webhook, programación (con su periodicidad) o a mano.
+  - **Pasos**: una línea por etapa, con el nombre de los nodos que la hacen y qué requisito
+    cubren cuando no sea obvio.
+  - **Servicios y credenciales**: qué servicio usa cada paso y el NOMBRE de la credencial
+    (nunca un secreto ni un id interno).
+  - **Qué devuelve o qué deja escrito**, y dónde.
+- **Pendiente / límites**: credenciales sin poner, datos que faltan, requisitos que el flujo
+  todavía no cumple y por qué, y lo que no cubre.
+
+Cuéntalo para alguien que no ha visto la conversación: de 10 a 25 líneas.
+
+**Cuando el usuario pide un ajuste**, reescribe la nota en el MISMO `nappai_flow_apply` que lo
+hace: cambia el requisito afectado por el nuevo (la nota dice lo que se quiere AHORA; no es un
+historial de cambios), añade los nuevos, quita los que ya no valen, y pon al día «Cómo está
+montado» y «Pendiente». Antes de cerrar, repasa que cada requisito lo cumple algún paso; el que
+no, va a «Pendiente». Un cambio que no altera lo que se pidió ni lo que el flujo hace (renombrar,
+recolocar, arreglar una arista rota) no la reescribe.
+
+Al abrir un flujo, la nota es lo primero que lees, pero el flujo manda: si contradice al grafo, a
+su programación o a lo que ves, dilo y corrígela.
+
+Y pasa el turno al **nappai-fixer**: un flujo no está terminado porque esté bien montado, sino
+porque FUNCIONA.

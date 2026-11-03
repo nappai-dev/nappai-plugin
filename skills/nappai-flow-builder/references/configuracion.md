@@ -41,9 +41,11 @@ error**. El componente compara contra el literal, la condición no se cumple nun
 «va bien» sin hacer nada. Si diagnosticas una mala configuración sin `scope="component"`, estás
 adivinando.
 
-`nappai_catalog(action="get")` te da el contrato del TIPO, con los defaults del catálogo. No te
-dice qué tiene puesto ESE nodo. No las confundas. Con `names=[...]` te da el de hasta 15 tipos
-de golpe, que es lo que quieres antes de configurar un flujo entero.
+`nappai_catalog(action="get", items=[{"name": …, "operation": …}])` te da el contrato del TIPO
+para esa operación, con los defaults del catálogo. No te dice qué tiene puesto ESE nodo. No las
+confundas. En `items` caben hasta 15 de golpe, que es lo que quieres antes de configurar un
+flujo entero. Los campos con `solo_si`/`requerido_si` dependen de otro desplegable del mismo
+nodo (sus `discriminadores`): fija ese desplegable y rellena sólo lo que su valor pide.
 
 ## La `operation` es la acción
 
@@ -176,29 +178,12 @@ para poblar varios campos desde un mismo payload. El segundo es legítimo con un
 Si el `diagnostico`/`reparacion` de la guarda te dice «apaga el lote» y tus campos llevan `{clave}`, no lo apagues: mueve
 la entrada a `mapping_data`.
 
-## Si tu código lee `env`, el flujo necesita un environment ASIGNADO
+## Los environments
 
-Dentro de un PyCode/JsCode, `env` es el dict con las variables del environment del flujo. Un
-flujo **sin environment asignado recibe `env` vacío**: `env.get('X')` devuelve `None` y
-`env['X']` revienta con un `KeyError` que no menciona los environments. El diagnóstico acaba
-apuntando a tu código cuando el problema es una asignación que falta.
-
-Y esa asignación **no es un nodo**: no sale en `nappai_flow_inspect` ni en ningún dibujo del
-grafo, así que revisando el lienzo entero no se ve que falte. Sale en el informe de la guarda (`reparacion` de `nappai_flow_apply`), como
-aviso.
-
-Que el environment EXISTA en la cuenta no basta — hay que atarlo a ESE flujo:
-
-```
-nappai_platform(kind="environments")                      # coge el id (los valores van tapados)
-nappai_platform(kind="flows", action="update",
-                flow_id="…", environment_id="…")          # pide permiso: authorized=false primero
-```
-
-El flujo tiene que estar guardado (sin id no hay nada que asignar). Escribe el código
-defensivo de todas formas: si la variable no está, falla con un mensaje que diga QUÉ variable
-falta y que el flujo necesita environment — vale más que un `None` que se propaga en silencio.
-
+Están en el `SKILL.md`, no aquí: la regla no sirve si no se lee SIEMPRE, y esta
+referencia se carga sólo cuando alguien decide abrirla. Lo que hay que saber —que `env`
+sale del environment ASIGNADO al flujo, que sin asignación llega vacío, y qué hacer si la
+cuenta no tiene ninguno— está allí.
 ## Pregúntale al servicio, no al usuario
 
 Cuando te falte un nombre de tabla, de columna, de hoja, de canal o de etiqueta, **consúltalo**
@@ -342,11 +327,26 @@ Y si elige crear una nueva, **la creas desde aquí**: no lo mandes al panel.
 
 ```
 nappai_credentials(action="create", provider="mysqlDinamic", name="MySQL soporte",
-                   data={"url": "mysql://usuario:clave@host:3306/base"})
+                   data={"mysql_server_url": "mysql://usuario:clave@host:3306/base"})
 ```
 
-`data` son los campos propios de esa credencial —`{"api_key": "…"}`, `{"url": "…"}`— y se guardan
-cifrados; la llamada devuelve el `id`, que ya puedes pasar a `action="apply"`. Lo único que hay
+`data` son los campos propios de esa credencial **con el nombre exacto que define su proveedor**,
+porque el componente los lee por nombre: la cadena de conexión va en `mysql_server_url`
+(mysqlDinamic), `pg_server_url` (postgresDinamic, pgvectorApi), `mongoDbConnection`
+(MongoDbDinamic), `sqlserver_url` (sqlserverApi), `redis_server_url` (redis), `turso_url`
+(tursoApi). Una credencial guardada con `{"url": …}` se creaba, se aplicaba con `applied: true` y
+el flujo moría al ejecutar con `... URL is required`. Ahora `create` traduce los alias obvios
+(`url`, `connection_string`, `host`, `user`… y los nombres de la API de cada servicio, como
+`access_token` o `aws_access_key_id`) y te lo dice en `ajustes`, y rechaza las claves que no
+reconoce. También comprueba el VALOR: la cadena tiene que usar el esquema que entiende el
+componente (`mssql+pymssql://`, no ADO.NET ni JDBC; mira `formato` en `campos`), un ejemplo del
+formulario copiado se rechaza —pídele el dato real al usuario— y una contraseña con `@ # / :`
+se codifica sola. Lee `ajustes`: ahí salen también los campos que quedaron SIN valor, porque ya
+no se rellenan con los ejemplos del formulario. Un nombre ambiguo (`id`, `key`, `host`…) se
+resuelve con las demás claves de la misma llamada o por la forma del valor (`smtp.gmail.com` es el
+host SMTP); si aun así no se puede, vuelve `ambiguous_field` con las opciones: **pregúntaselo al
+usuario**, no elijas tú. Si no sabes los campos, llama a `create` con el `provider` y sin `data`: la respuesta
+trae `campos`. Se guardan cifrados; la llamada devuelve el `id`, que ya puedes pasar a `action="apply"`. Lo único que hay
 que respetar es de dónde sale el secreto: **viaja por la conversación**, así que se lo pides al
 usuario, nunca te lo inventas ni lo sacas de otro sitio. Y si prefiere no pegarlo en el chat,
 ENTONCES sí: que la cree en el panel y tú vuelves a llamar con `action="list"`.
@@ -357,8 +357,9 @@ una pregunta que no se ha hecho deja el flujo esperando una respuesta que nadie 
 **No te fíes del `applied: true`.** Puede contestar que la aplicó, dejar el `credential_id` escrito
 en el nodo y que el `validate` no reporte nada pendiente, y aun así la conexión no está en
 ejecución: el flujo muere con un `... URL is required` que parece un fallo de la consulta y no lo
-es. Cuando pase, la credencial se asigna **a mano en el panel**. Se comprueba EJECUTANDO, nunca por
-el valor que devuelve la tool.
+es. La causa habitual es una credencial guardada con nombres de campo que el componente no lee
+(`url` en vez de `mysql_server_url`): vuelve a crearla con los campos que lista `create`. Se
+comprueba EJECUTANDO, nunca por el valor que devuelve la tool.
 
 **Nunca escribas una credencial en `fields`**: esos campos se rechazan ahí a propósito.
 
