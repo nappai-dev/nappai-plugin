@@ -20,4 +20,4 @@ Afterwards tell them two things, because neither is obvious:
    tarball. `/nappai:status` says which one it was.
 
 If what they actually want is a **different deployment**, there is nothing to disconnect: run
-`claude mcp add` with the new URL and it replaces the registration.
+the `/nappai:connect` command with the new URL and it replaces the registration.

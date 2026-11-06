@@ -14,9 +14,9 @@ Sum it up in two or three lines: whether the plugin is loaded, whether the MCP s
 registered and whether it answers. When something is missing, give the concrete step that fixes
 it instead of describing the problem.
 
-* **Not registered** → the `claude mcp add` command in `/nappai:connect`.
+* **Not registered** → the command in `/nappai:connect`.
 * **Registered but not connecting** → almost always an internal URL without the VPN, or a key
-  that was rotated on the platform. Either way, running `claude mcp add` again replaces the
+  that was rotated on the platform. Either way, removing it and running the `/nappai:connect` command again replaces the
   registration; there is no need to remove anything first.
 * **Connected but the agent sees no tools** → the session was opened before it was registered;
   reopen Claude Code.

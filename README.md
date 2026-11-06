@@ -67,18 +67,28 @@ Y vuelve a activar la actualización automática, que va con el marketplace.
 **Un comando, con la API key pegada dentro.** Es la forma principal y no necesita nada más:
 
 ```sh
-claude mcp add --scope user --transport http nappai \
-  https://<host>/flow-editor-mcp/mcp \
-  --header "Authorization: Bearer PEGA_TU_API_KEY"
+claude mcp add-json --scope user nappai \
+  '{"type":"http","url":"https://<host>/flow-editor-mcp/mcp","headers":{"Authorization":"Bearer PEGA_TU_API_KEY"},"timeout":600000}'
 ```
 
 Sustituye `<host>` por el de tu despliegue (en desarrollo, `http://localhost:5163`) y
 `PEGA_TU_API_KEY` por tu API key **de plataforma** — la misma con la que se llaman los flujos
 por API, no un token de sesión. Después **reabre Claude Code** y comprueba con `/nappai:status`.
 
-La credencial queda en tu configuración de usuario (`~/.claude.json`, permisos 600). No hay
-variables de entorno de por medio, y volver a ejecutar el comando **reemplaza** el registro: es
-también la forma de actualizar una key rotada.
+La credencial queda en tu configuración de usuario (`~/.claude.json`, permisos 600), y volver a
+ejecutar el comando **reemplaza** el registro: es también la forma de actualizar una key rotada
+(antes, `claude mcp remove nappai --scope user`).
+
+**El `"timeout"` de 10 minutos importa.** Claude Code corta una llamada al MCP si en 60 s no
+recibe respuesta, y aplicar un flujo grande o ejecutarlo puede tardar más: sin él, la llamada
+falla aunque el servidor la termine bien. Por si tu versión de Claude Code no lo respeta, añade
+también esto al `env` de `~/.claude/settings.json` (afecta a todos tus MCP):
+
+```json
+{ "env": { "MCP_TOOL_TIMEOUT": "600000" } }
+```
+
+`/nappai:connect` hace las dos cosas por ti.
 
 > Al pegar la key en la consola queda en el historial del shell. Para evitarlo, escribe la línea
 > empezando con un espacio (con `HISTCONTROL=ignorespace` en bash o `setopt HIST_IGNORE_SPACE`
@@ -86,7 +96,8 @@ también la forma de actualizar una key rotada.
 
 ### Si prefieres que el plugin lo haga
 
-Hace el mismo `claude mcp add`, y además comprueba la key contra el servidor **antes** de
+Registra el servidor igual, con el mismo timeout y `MCP_TOOL_TIMEOUT` en tus settings (nunca lo
+baja si ya era mayor), y además comprueba la key contra el servidor **antes** de
 guardarla, así que una key equivocada da un mensaje claro en vez de un servidor que falla en
 cada turno:
 

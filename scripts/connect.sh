@@ -53,13 +53,48 @@ esac
 
 # `remove` primero para que volver a ejecutarlo ACTUALICE en vez de fallar por duplicado: es lo
 # que se hace al rotar la key, y es cuando más molesta un error.
+#
+# Con `"timeout"` de 10 min, el tope de una ejecución en el servidor. Claude Code corta un POST
+# al MCP si en 60 s no le llegan las cabeceras, y por eso fallaban las llamadas largas (aplicar
+# un flujo grande, ejecutarlo) aunque el servidor las terminara bien (Westfield, 04 y 05-11-2026).
+# `claude mcp add` no tiene opción de timeout; `add-json` guarda la entrada entera.
+TIMEOUT_MS=600000
 claude mcp remove "${NAME}" --scope user >/dev/null 2>&1 || true
-if claude mcp add --scope user --transport http "${NAME}" "${URL}" \
-     --header "Authorization: Bearer ${NAPPAI_KEY}" >/dev/null 2>&1; then
-  echo "[nappai] server \"${NAME}\" registered in your user configuration."
-  echo "[nappai] Reopen Claude Code so the session picks it up."
+ENTRY="$(printf '{"type":"http","url":"%s","headers":{"Authorization":"Bearer %s"},"timeout":%s}' \
+  "${URL}" "${NAPPAI_KEY}" "${TIMEOUT_MS}")"
+if claude mcp add-json --scope user "${NAME}" "${ENTRY}" >/dev/null 2>&1; then
+  echo "[nappai] server \"${NAME}\" registered in your user configuration (timeout ${TIMEOUT_MS} ms)."
 else
   echo "[nappai] Couldn't register the server. Try it directly:" >&2
-  echo "         claude mcp add --scope user --transport http ${NAME} ${URL} --header \"Authorization: Bearer YOUR_API_KEY\"" >&2
+  echo "         claude mcp add-json --scope user ${NAME} '{\"type\":\"http\",\"url\":\"${URL}\",\"headers\":{\"Authorization\":\"Bearer YOUR_API_KEY\"},\"timeout\":${TIMEOUT_MS}}'" >&2
   exit 70
 fi
+
+# Y MCP_TOOL_TIMEOUT en el `env` de los settings de usuario, por si una versión de Claude Code
+# no respeta el timeout de la entrada. Afecta a todos los MCP; nunca lo BAJA si ya era mayor.
+SETTINGS="${HOME}/.claude/settings.json"
+if command -v python3 >/dev/null 2>&1; then
+  python3 - "${SETTINGS}" "${TIMEOUT_MS}" <<'PY' && echo "[nappai] MCP_TOOL_TIMEOUT set to ${TIMEOUT_MS} in ${SETTINGS}."
+import json, os, sys
+path, ms = sys.argv[1], int(sys.argv[2])
+data = {}
+if os.path.exists(path):
+    with open(path) as f:
+        data = json.load(f)
+env = data.setdefault("env", {})
+try:
+    actual = int(env.get("MCP_TOOL_TIMEOUT", 0))
+except (TypeError, ValueError):
+    actual = 0
+if actual < ms:
+    env["MCP_TOOL_TIMEOUT"] = str(ms)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        json.dump(data, f, indent=2)
+        f.write("\n")
+PY
+else
+  echo "[nappai] Add this to the \"env\" of ${SETTINGS} (no python3 here to do it for you):" >&2
+  echo "         \"MCP_TOOL_TIMEOUT\": \"${TIMEOUT_MS}\"" >&2
+fi
+echo "[nappai] Reopen Claude Code so the session picks it up."

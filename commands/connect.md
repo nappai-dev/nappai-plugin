@@ -1,6 +1,6 @@
 ---
 name: nappai-connect
-description: Connect this Claude Code to the NappAI MCP server with a platform API key, using `claude mcp add --header "Authorization: Bearer <key>"`. Use it when the user asks how to connect, set up or register NappAI, where to put their API key, or when /nappai:status says the server is not registered.
+description: Connect this Claude Code to the NappAI MCP server with a platform API key, using `claude mcp add-json` with the key in the `Authorization` header and a 10-minute timeout. Use it when the user asks how to connect, set up or register NappAI, where to put their API key, or when /nappai:status says the server is not registered.
 argument-hint: [mcp-url]
 allowed-tools: Bash(bash:*)
 ---
@@ -16,22 +16,27 @@ One command, pasting the key straight into it. Give them this to run **in their 
 with their URL and their key:
 
 ```
-claude mcp add --scope user --transport http nappai \
-  https://<host>/flow-editor-mcp/mcp \
-  --header "Authorization: Bearer YOUR_API_KEY"
+claude mcp add-json --scope user nappai \
+  '{"type":"http","url":"https://<host>/flow-editor-mcp/mcp","headers":{"Authorization":"Bearer YOUR_API_KEY"},"timeout":600000}'
 ```
 
-Then they reopen Claude Code and the tools are there. That is the whole thing: the credential
-lives in their user configuration (`~/.claude.json`, mode 600) and nothing depends on
-environment variables.
+Then they reopen Claude Code and the tools are there. The credential lives in their user
+configuration (`~/.claude.json`, mode 600).
+
+Keep the `"timeout"`: Claude Code cuts an MCP call that gets no answer in 60 s, and applying a
+big flow or running it can take longer, so without it those calls fail even though the server
+finishes them. Also tell them to add `"MCP_TOOL_TIMEOUT": "600000"` to the `env` of
+`~/.claude/settings.json` (it applies to all their MCP servers), in case their Claude Code
+version ignores the per-server timeout.
 
 It must be a **platform** API key — the one used to call flows over the API — not a session
-token. Running the command again replaces the registration, so it is also how a rotated key
-gets updated.
+token. To update a rotated key, remove the server first (`claude mcp remove nappai --scope
+user`) and run the command again.
 
 ## If they'd rather this plugin did it
 
-The plugin's script does the same `claude mcp add`, and additionally checks the key against the
+The plugin's script registers it the same way, with the same timeout and `MCP_TOOL_TIMEOUT` in
+their settings (never lowering a bigger one), and additionally checks the key against the
 server **before** storing it, which turns a wrong key into a clear message instead of a server
 that fails on every turn:
 
