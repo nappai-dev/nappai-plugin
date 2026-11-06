@@ -99,7 +99,7 @@ es el elemento.
 | Form Trigger (77) | `Webhook`: el formulario lo pone el usuario (Typeform, Google Forms, su web). Si era Google Forms o Typeform, sus `*Webhook` |
 | `<Servicio>Trigger` (Gmail, Telegram, Drive, WhatsApp…) | Su `*Webhook` si existe; si no, programación + lector |
 | Google Sheets Trigger (26) | Programación + `GoogleSheetReader`, y marcar lo procesado (patrones §10) |
-| Execute Workflow Trigger (58) | Entrada del sub-flujo: `TextInput`/`ChatInput`. Se llama con `RunFlow` o `SubFlow` |
+| Execute Workflow Trigger (58) | Entrada del sub-flujo: `TextInput`/`ChatInput`. Se llama con `SubFlow`, una vez desplegado |
 | Error Trigger (17) | Sin par (patrones §11) |
 
 ### Datos y control
@@ -119,7 +119,7 @@ es el elemento.
 | Extract From File (83) / Convert To File (38) | `File`, `PdfExtractor`, `CSVtoData` / `CsvWriter`, `XlsWriter`, `PdfWriter` |
 | No Op (130) | Se quita. Si cerraba una rama, esa rama termina en su propia salida (patrones §2) |
 | Stop and Error (26) | PyCode que hace `raise` |
-| Execute Workflow (43) | `RunFlow`/`SubFlow`, migrando antes el llamado |
+| Execute Workflow (43) | `SubFlow`, migrando y desplegando antes el llamado |
 | Respond to Webhook (148) | `WebhookResponse` |
 
 ### HTTP Request (1298: el nodo más usado)
@@ -146,10 +146,10 @@ es el elemento.
 
 | n8n | NappAI |
 |---|---|
-| AI Agent (390) | `AdvancedAgent` (patrones §8). `options.systemMessage` → `system_prompt`. `promptType: define` + `text` → lo que entra por `arg_input` |
+| AI Agent (390) | `NappaiAgent` (patrones §8). `options.systemMessage` → `system_prompt`. `promptType: define` + `text` → lo que entra por `arg_input` |
 | OpenAI / Anthropic / Gemini / Groq / Ollama / OpenRouter Chat Model | `OpenAIModel`, `AnthropicModel`, `GoogleGenerativeAIModel`, `GroqModel`, `OllamaModel`, `OpenRouter` → puerto `llm`. El modelo exacto, en `model.value` |
-| OpenAI (nodo de acción, 271) | `OpenAIModel` o `AdvancedAgent` según la operación (texto, imagen → `DallEImageGenerator`, audio → `OpenAISTT`/`OpenAITTS`) |
-| Basic LLM Chain (134) | `AdvancedAgent` sin tools, o modelo + `Prompt` |
+| OpenAI (nodo de acción, 271) | `OpenAIModel` o `NappaiAgent` según la operación (texto, imagen → `DallEImageGenerator`; transcribir audio → `OpenAiWhisper`, generar audio → `OpenAITextToSpeech`. `OpenAISTT`/`OpenAITTS` NO: son el oído y la voz del Voice Agent y no procesan un fichero) |
+| Basic LLM Chain (134) | `NappaiAgent` sin tools, o modelo + `Prompt` |
 | Window Buffer / Postgres / Redis Memory | Dentro del agente: `memory_strategy` (patrones §8) |
 | Structured Output Parser (157) | `StructuredOutputComponent`, o `structured_output_schema` del agente |
 | Text Classifier, Sentiment Analysis | `Laya` / `Jev` |

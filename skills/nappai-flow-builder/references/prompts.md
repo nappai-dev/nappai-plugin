@@ -6,7 +6,7 @@ TODOS los nodos del flujo en una sola llamada.
 
 ```
 nappai_flow_apply(mode="merge", flow={"nodes": [
-  {"id": "AdvancedAgent-1", "prompt": "…"}
+  {"id": "NappaiAgent-1", "prompt": "…"}
 ]})
 ```
 
@@ -97,7 +97,7 @@ refuerzo de una regla que vive en el cableado. Si no está en el cableado, no es
 Cuando el flujo responde algo que no es lo que se quería, lee la traza antes de reescribir:
 
 ```
-nappai_probe(mode="log", component_id="AdvancedAgent-1")
+nappai_probe(mode="log", component_id="NappaiAgent-1")
 ```
 
 Te dice qué recibió el agente de verdad y qué contestó. Muchas veces el prompt está bien y lo

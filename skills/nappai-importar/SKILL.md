@@ -5,6 +5,12 @@ description: Migra a NappAI flujos de n8n, Make o Zapier — lee el flujo ya nor
 
 # Migrar un flujo de n8n, Make o Zapier
 
+> **¿Es un JSON exportado de NappAI** (`{"name", "data": {"nodes", "edges"}}`, o `{"flows": [...]}`)?
+> Entonces no hay nada que migrar: `nappai_flow(action="import", source=… o attachment_id=…,
+> folder_id=…)` lo CREA tal cual, como «Opciones → Importar» del dashboard. Pregunta antes la
+> carpeta (con las reales como opciones) y pide permiso; las credenciales de otra cuenta se quedan
+> vacías y se eligen después. Esta skill es sólo para n8n, Make y Zapier.
+
 Quien trae un flujo de otra herramienta ya lo tiene funcionando allí. El éxito no es «está
 montado»: es **«hace lo mismo que hacía, y el usuario sabe qué ha cambiado y por qué»**. Las
 reglas de esta skill salen de medir unos 820 flujos reales (plantillas de n8n.io, colecciones

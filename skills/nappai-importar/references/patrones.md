@@ -128,7 +128,7 @@ que pregúntalo.
 
 - El **disparador de chat** de n8n responde solo. En NappAI hace falta `ChatInput` → … →
   `ChatOutput`.
-- **Agente** (`AdvancedAgent`):
+- **Agente** (`NappaiAgent`):
   - la pregunta entra por **`arg_input`**: `input_value` es una plantilla, no un puerto;
   - el modelo va a **`llm`**;
   - las herramientas, a **`tools`**;
@@ -193,8 +193,8 @@ La IR anota, por paso, lo que hacía el original. La traducción:
 ## 12. Sub-flujos
 
 `Execute Workflow` (n8n), los sub-escenarios de Make y los Sub-Zaps llaman a OTRO flujo:
-1. migra primero el llamado;
-2. enlázalo con `RunFlow` o `SubFlow`;
+1. migra primero el llamado y **despliégalo**: `SubFlow` ejecuta siempre su versión publicada;
+2. enlázalo con `SubFlow`: cada entrada del flujo llamado es un campo del nodo;
 3. si el llamado era una herramienta de un agente (toolWorkflow), usa `FlowTool`.
 
 Lo que se pasa entre ellos se define en la entrada del flujo llamado.

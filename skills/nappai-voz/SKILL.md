@@ -41,8 +41,9 @@ avisa, recuerda o hace seguimiento por teléfono, es eso; está en
 5. **Publica** (`nappai_platform(kind='voice', action='update', flow_id=…, channels=[…])`):
    - `channels=['webrtc']` basta para el playground y el widget web: no hay nada que aprovisionar.
    - `['sip']` es teléfono real: necesita `trunk_name` (de `trunks_disponibles` en
-     `kind='voice', action='list'`) y números ya puestos en la consola o en el nodo. No te
-     inventes ninguno; si no hay, dilo y pregunta.
+     `kind='voice', action='list'`) y números. Los pones tú con `data={'phone_numbers':
+     ['+34…']}` (sustituyen a los de antes), o se usan los de la consola o el nodo. No te
+     inventes ninguno: los números los da la persona; si no hay, pregunta.
    - Lo que no pases (trunks, números) **se conserva** de la consola.
    - Si vuelve con `reason='transfer_targets_unavailable'`, hay receptores sin desplegar (o
      inexistentes): despliega los que nombra y vuelve a publicar.
@@ -138,8 +139,11 @@ Lo que necesita para marcar, en este orden:
 2. Un **trunk de salida**: el operador con el que se llama. Míralo en
    `nappai_platform(kind='voice', action='list')` → `trunks_salida_disponibles`. Si hay uno, se
    usa; si hay varios, publica el agente con `outbound_trunk=<nombre>`
-   (`kind='voice', action='update'`). Si no hay ninguno, **no se puede llamar**: el usuario lo
-   crea en la consola del Voice Agent («Outbound trunks»). Dilo en el plan; no te lo inventes.
+   (`kind='voice', action='update'`). Si no hay ninguno, **no se puede llamar** hasta crearlo:
+   con `nappai_platform(kind='trunks', action='create', scope='outbound', data={name, address,
+   numbers, auth_username, auth_password, transport})` (o en la consola, «Outbound trunks»).
+   Los datos son del OPERADOR de la persona (dirección SIP, usuario, contraseña, números): pídeselos,
+   no te los inventes, y créalo sólo si te lo pide.
 3. Los fallos de configuración salen como error del nodo, con su motivo («There is no outbound
    SIP trunk yet…», «…is not a phone number in international format…»).
 
@@ -182,7 +186,21 @@ bloque `voice` (si está desplegado o publicado, si hay destinos rotos y qué fa
 Un `final_output` vacío ahí no es un fallo.
 
 Lo que pasó en las llamadas que hizo el USUARIO (playground o teléfono) se lee con
-`nappai_platform(kind='calls', action='list', flow_id=…)` y `action='get', id=…`.
+`nappai_platform(kind='calls', action='list', flow_id=…)` y `action='get', id=…`. El listado
+filtra en la plataforma: `since`/`until`, `data.direction` (inbound|outbound), `data.channel`
+(phone|web|playground) y `data.offset` con el `next_offset` que devuelve. Los MINUTOS (lo de la
+página «Consumo de llamadas») son `kind='voice', action='get', scope='usage'`: sin `flow_id`,
+los de toda la cuenta.
+
+## Pasar la llamada a una persona (Sala de llamadas)
+
+Un `VoiceTransfer` con `destination_type='human_desk'` llama a quien atiende desde la Sala de
+llamadas del dashboard: a cualquiera conectado, a un GRUPO (Soporte, Ventas…) o a una extensión.
+Para que funcione tiene que existir el grupo y alguien en él: míralo con
+`nappai_platform(kind='desk', action='list')`. Si falta, créalo tú (`action='create', name=…`)
+y pon a la persona que diga el usuario (`action='update', id=<su email>, data={'groups': […],
+'extension': '101'}`). Las dos piden permiso. A quién se pone y con qué extensión lo decide el
+usuario: pregunta, no lo deduzcas.
 
 ## Al cerrar
 

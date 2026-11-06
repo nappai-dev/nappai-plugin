@@ -83,6 +83,12 @@ El catálogo declara tipos (`Data`, `Message`), nunca claves — y hay component
 impredecible por diseño: un PyCode devuelve lo que le escribieron y una API externa lo que le
 dé el proveedor. Por eso el sondeo no es opcional.
 
+Una excepción: si escribes en un nodo el mismo código que ya tiene otro nodo del mismo tipo del
+flujo, cambiando sólo textos o números (una plantilla repetida), la escritura vuelve con
+`igual_que: "<id del otro nodo>"` y sin aviso. Esa forma ya la conoce aquel nodo: no sondees otra
+vez por esto. Si cambias la lógica (otras claves, otro cálculo), el aviso vuelve y sí hay que
+sondear.
+
 ## El agente opina; el conjunto y los números los pone el código
 
 Cuando un flujo lleva agente, hay que repartir el trabajo antes de escribirlo. El reparto no es de

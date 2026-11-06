@@ -329,11 +329,39 @@ Reglas que el motor no perdona y que no avisan:
 No toques On Error en los nodos donde nadie pidió nada: `Stop flow` es lo correcto por defecto, y
 un fallo silenciado con un valor por defecto es un dato falso que nadie verá.
 
+## Un solo agente: el `NappaiAgent`
+
+Todo agente NUEVO es un `NappaiAgent` («Agent» en la paleta). `AdvancedAgent`, `SimpleAgent`,
+`DeepAgent`, `LanggraphSupervisorAgent` y los de CrewAI son legacy: siguen funcionando en los
+flujos guardados, pero nunca los añadas; si el flujo ya tiene uno, déjalo como está salvo que el
+usuario pida cambiarlo.
+
+Un EQUIPO de agentes (especialistas por tema) es un `NappaiAgent` cabeza con `enable_subagents`,
+`team_mode="Hand over the conversation"` y los especialistas (más `NappaiAgent`) con su salida
+`Agent` → `subagents` de la cabeza: la cabeza responde lo suyo y pasa a la persona al especialista,
+que ve la conversación entera y contesta directamente — el multiagente real de NappAI. Agentes como
+tools de un coordinador, solo si el usuario lo pide así.
+
+Por defecto el Agent ya planifica, tiene ficheros de trabajo, compacta conversaciones largas,
+reintenta si el proveedor falla y, con más de 30 tools, las carga bajo demanda. Lo demás es un
+interruptor que enciendes SOLO si el encargo lo pide:
+
+- una tarea grande que un mismo agente reparte en partes con contexto aislado → `enable_subagents`
+  con `team_mode="Give them tasks"` (+ `subagents` opcional; vacío = un ayudante general);
+- buscar o comprobar algo en internet → `enable_web` (busca y lee páginas; sin direcciones internas);
+- muchas acciones iguales, cálculos o datos → `enable_code` (escribe Python que llama a sus tools);
+- que recuerde a cada cliente → `enable_user_memory` + `user_memory_id` mapeado de la entrada
+  (email, teléfono, id); sin él, todos comparten la nota de la sesión;
+- aprobar acciones → `enable_human_in_the_loop` + `approval_tools`;
+- datos personales → `enable_pii`; reglas que no se saltan → `enable_guardrails`;
+- calidad por encima de velocidad → `enable_self_check` + `self_check_criteria`;
+- know-how de la cuenta → `enable_skills` + `skills`; gráficos en el chat → `enable_html_artifacts`.
+
 ## Clasificar o enrutar un texto: un modelo de decisión, no un agente
 
 Cuando el plan pide **elegir entre respuestas fijas** sobre un texto —a qué equipo va un correo,
 si el cliente amenaza con irse, qué urgencia tiene—, el nodo es `Laya`, `Jev`, `OpenAI Decisions` (`OpenAIDecisions`) o `Inworld Decisions` (`InworldDecisions`, categoría
-«Decision models»), no un `AdvancedAgent` con un prompt de «responde sólo X, Y o Z». Deciden en
+«Decision models»), no un `NappaiAgent` con un prompt de «responde sólo X, Y o Z». Deciden en
 una pasada, siempre devuelven una respuesta válida y **cada respuesta es una salida del nodo**: se
 cablea cada rama directamente, sin router detrás.
 
@@ -413,11 +441,11 @@ La memoria del agente la enciende el propio componente; no cuelgues un `Memory` 
 
 **La otra forma: aprobar una TOOL concreta, con sus argumentos.** Cuando lo que hay que vigilar no
 es una decisión del agente sino cada llamada a una tool («que nadie emita un reembolso sin que yo
-vea el importe»), no hace falta `RequestApproval`: en el `AdvancedAgent` se declaran
-`enable_advanced_feature: true`, `enable_human_in_the_loop: true` y `add_hitl_tool: "<nombre exacto
-de la tool>"`, que crea la regla `hitl_tool_name_0` (compruébalo con `nappai_flow_inspect`). Una
-tool por llamada: para una segunda, otro `nappai_flow_apply` en `merge` con su nombre — repetir el
-mismo no la duplica. El nombre es el que ve el AGENTE (la Calculator es `calculator`), no la
+vea el importe»), no hace falta `RequestApproval`: en el `NappaiAgent` se declaran
+`enable_human_in_the_loop: true` y `approval_tools` con los nombres exactos de las tools, uno por
+línea (vacío = TODAS sus acciones). En un `AdvancedAgent` legacy que ya esté en el flujo es
+`enable_advanced_feature: true`, `enable_human_in_the_loop: true` y `add_hitl_tool: "<nombre>"`,
+una tool por llamada (crea `hitl_tool_name_0`; compruébalo con `nappai_flow_inspect`). El nombre es el que ve el AGENTE (la Calculator es `calculator`), no la
 etiqueta del nodo: si no lo sabes, ejecuta una vez sin la regla y léelo en la traza, o en el
 `title` de la pausa («Approve calculator»). Esta pausa no manda enlaces a nadie: se contesta desde
 la bandeja de Aprobaciones (o con `kind='approvals'`), viendo los argumentos exactos.
@@ -472,7 +500,7 @@ no pide ninguna. Al probar, la traza de la ejecución muestra la llamada y lo qu
 
 ## «Que nunca haga X» son guardrails
 
-Agent (`AdvancedAgent`), Simple Agent y Deep Agent traen **Guardrails** en Avanzado. Son reglas
+El Agent (`NappaiAgent`) trae **Guardrails** en Avanzado (también los legacy Agent `AdvancedAgent`, Simple Agent y Deep Agent). Son reglas
 que el agente no se salta. Un segundo modelo las revisa sobre cada petición y sobre cada acción,
 **antes** de que la tool se ejecute. Si una acción rompe una regla, no se hace, y el agente
 contesta con la negativa. No es una pausa: nadie aprueba nada; la acción simplemente no ocurre.
@@ -538,7 +566,17 @@ siempre crear una nueva —que la creas tú con `nappai_flow(action="create_fold
 sólo haya una carpeta no te autoriza a asumirla.
 
 Y si al terminar el nombre ya no describe lo que quedó, arréglalo: `nappai_flow(action="rename",
-name="…")`. Para la carpeta, `nappai_flow(action="relocate", folder_id="…")`.
+name="…")` (y `description="…"` para su descripción). Para la carpeta, `nappai_flow(action="relocate",
+folder_id="…")`.
+
+Si un nodo es de una versión VIEJA de su componente (`flow_apply` contesta «NO tiene el campo» a uno
+que la ficha sí trae), actualízalo como el botón de la barra del nodo:
+`nappai_flow(action="update_components", component_id="…")` (sin `component_id`, todos los
+desactualizados). Conserva los valores; te dice qué campos se pierden y qué conexiones rehacer.
+
+Congelar un nodo (reutiliza su última salida y no vuelve a ejecutarse) o dejarlo minimizado en el
+lienzo es `"frozen": true` / `"minimized": true` en el nodo del DTO de `nappai_flow_apply`, como
+los botones de su barra. Agrupar nodos no está disponible: dilo y que lo haga en el lienzo.
 
 ```
 nappai_flow(action="folders")
@@ -555,7 +593,7 @@ UNA llamada:
 nappai_flow_apply(flow={
   "nodes": [
     {"id": "pregunta", "component": "ChatInput",     "name": "Pregunta"},
-    {"id": "agente",   "component": "AdvancedAgent", "name": "Agente"}
+    {"id": "agente",   "component": "NappaiAgent", "name": "Agente"}
   ],
   "edges": [
     {"from": "pregunta", "out": "message", "to": "agente", "in": "arg_input"}
@@ -579,14 +617,29 @@ incluida. Sobre un flujo que ya existía, o lo lees entero con
 `nappai_flow_inspect(scope="dto")` —que te lo devuelve en ESTA misma forma, valores, prompts y
 código incluidos, para reenviarlo cambiando lo que toque— o usas `mode="merge"` y añades sólo lo
 que falta. Si lo abriste tú con `nappai_flow(action="get")`, ya lo tienes: ese `get` devuelve el
-DTO. Lo que NO sirve para esto es `scope="canvas"`: es el mapa, no trae valores, y declarar
+DTO. En un flujo grande el DTO entero puede no caber en tu respuesta: lee sólo lo que vas a
+tocar con `nappai_flow_inspect(scope="dto", node_ids=[...], fields=[...])` (p. ej.
+`fields=["prompt"]` o `["tool_description"]`). Esa lectura es PARCIAL: devuélvela siempre con
+`mode="merge"`, nunca con `replace`, que borraría lo que no viene en ella. Lo que NO sirve para esto es `scope="canvas"`: es el mapa, no trae valores, y declarar
 desde él con `replace` borra la configuración de todos los nodos. Y ojo con un nodo que ya existe: decláralo con su id REAL, porque con un id
 inventado lo estarías borrando y recreando — y eso pierde toda su configuración.
+
+**Lee la respuesta por arriba.** Empieza por lo que decide tu paso siguiente: `ok`, `guardado`,
+`aviso` y `hint`. Un `guardado: false` es que NO se guardó nada de esa llamada —alguien cambió el
+flujo a la vez (`cambio_externo` dice qué)—: vuelve a declarar el cambio sobre el `flujo` que trae.
+Nunca digas que algo quedó aplicado con `ok: false` sin haber leído el `hint`.
 
 **Lee `operaciones` en la respuesta.** Trae SÓLO lo que no salió, cada uno con su `error`, y
 uno que falla no aborta los demás: si una arista se rechazó por un handle inexistente, el error
 te dice el nombre bueno. Un `ok: false` con `no_aplicado` significa que la reconciliación DESHIZO
-ese cambio. Lo aplicado no se enumera: está en `flujo`, el lienzo tal como quedó.
+ese cambio. Lo aplicado no se enumera: está en `flujo`, el lienzo tal como quedó, con enteros sólo
+los nodos que cambiaron y las aristas que los tocan. Reenviarlo tal cual es seguro; para LEER otro
+nodo entero, o todas las aristas, `nappai_flow_inspect(scope="dto", node_ids=[...])`.
+
+**Si una llamada se corta** (timeout, error de conexión, respuesta que no llega), no sabes si se
+aplicó. No releas el flujo entero para adivinarlo: **reenvía la MISMA llamada**. La tool aplica
+sólo la diferencia con el lienzo, reconoce los nodos que la primera ya creó (también los que
+declaraste con un nombre tuyo) y no duplica nada.
 
 **Lee `conflictos`.** Un campo que otra persona, otra pestaña u otra conversación cambió desde
 tu última lectura NO se escribe: la tool te devuelve su valor de ahora en `valor_actual`. Rehaz el
@@ -605,6 +658,17 @@ duplica.
 `nappai_flow_inspect(scope="canvas")` te da el mapa: qué nodos hay y cómo están cableados.
 Úsalo antes de añadir, para no duplicar, y después, para comprobar que quedó como querías.
 `ChatInput` y `ChatOutput` no se pueden duplicar y la tool lo rechaza.
+
+## Quitar algo que otra regla nombra por su papel
+
+Antes de quitar un nodo, una rama o un flujo, busca las reglas que lo nombran sin decir su nombre:
+«el último», «el primero», «el siguiente a X», «todos menos Y», una lista de casos o un orden. Al
+quitarlo, esas reglas cambian de significado: o el papel pasa al que ahora ocupa ese sitio, o la
+regla se queda coja. La decisión es de la persona: en la pregunta de conformidad pon las dos
+lecturas como opciones —«el último pasa a ser Facturación» / «la ruta se queda sin él»— y no
+elijas tú. Visto el 5-nov en un orquestador: al quitar «Devoluciones», que era «el último» de la
+ruta corta, la ruta se quedó con dos departamentos y nadie lo dijo; y con la regla sólo en esta
+skill, el asistente lo decidió solo y lo contó después.
 
 ## Lo que no es tuyo se PREGUNTA
 
@@ -677,7 +741,9 @@ antes de declarar:
    gana y la escritura se rechaza.
 
 El código va al final y **exige haber sondeado antes** (`nappai_probe`): escribirlo contra una
-forma adivinada es la causa nº1 de que un PyCode reviente en ejecución. Los prompts, también al
+forma adivinada es la causa nº1 de que un PyCode reviente en ejecución. La excepción: si el
+código es el de otro nodo del mismo tipo del flujo cambiando sólo textos o números, la respuesta
+lo dice con `igual_que` y no hace falta sondear de nuevo. Los prompts, también al
 final, con el flujo ya cableado — el ROL de un agente se deduce de su posición.
 
 ## Cierra diciendo qué queda
@@ -701,6 +767,8 @@ antes que el grafo. Cuenta dos cosas: **lo que el usuario pidió** (los requisit
 montado** el flujo para cumplirlo. La creas al terminar de montarlo y la ACTUALIZAS cada vez que
 lo cambies: un resumen de lo que el flujo era hace dos cambios engaña más que no tener ninguno.
 `nappai_flow_apply` te lo recuerda en `nota_resumen` mientras falte o el cambio no la haya tocado.
+Si el usuario NO quiere nota en ese flujo (una copia de trabajo, por ejemplo), respeta su
+decisión y pasa `nota_resumen=false` en el apply: deja de recordártelo para ese flujo.
 
 ```
 nappai_flow_apply(mode="merge", flow={"nodes": [

@@ -93,7 +93,7 @@ simples (`{{1.email}}` → `{email}`) y marca el resto con «≈ función de Mak
 | Make | NappAI |
 |---|---|
 | `http:ActionSendData` (71), `…APIKeyAuth` (24), `http:ActionGetFile` | PyCode con `requests`. La clave, en `env`; la conexión `__IMTCONN__`/`auth` no viaja |
-| `openai-gpt-3:CreateCompletion` (53) y demás | `OpenAIModel` / `AdvancedAgent`. Si sólo parsea JSON, propón PyCode (patrones §6) |
+| `openai-gpt-3:CreateCompletion` (53) y demás | `OpenAIModel` / `NappaiAgent`. Si sólo parsea JSON, propón PyCode (patrones §6) |
 | `anthropic-claude:*`, `perplexity-ai:*` | `AnthropicModel`, `PerplexityModel` |
 | `gateway:CustomWebHook` (28) / `gateway:WebhookRespond` (9) | `Webhook` / `WebhookResponse`. La URL cambia |
 | `gateway:CustomMailHook` | Buzón de entrada: `SmtpImap` con una programación |
