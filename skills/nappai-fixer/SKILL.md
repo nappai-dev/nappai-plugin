@@ -298,9 +298,17 @@ de que quedó bien.
 ## Herramientas de corrección
 
 Todo con `nappai_flow_apply`, y tú tienes TODAS sus secciones: campos y `operation` en `fields`,
-código en `code`, args de tool en `tool_args`, topología y conversores en `nodes`/`edges`, y
+código en `code` (o `code_edits` para cambiar unas líneas de un código largo), args de tool en
+`tool_args`, topología y conversores en `nodes`/`edges`, y
 `prompt` — sí puedes tocarlo aquí, porque afinar en caliente sin volver a delegar es el sentido
 de esta etapa, pero sólo si la traza señala al prompt.
+
+**Código largo: arregla por trozos.** Si el PyCode tiene más de ~100 líneas, no lo leas ni lo
+reenvíes entero: busca la línea del error con `nappai_flow_inspect(scope="dto",
+node_ids=["PyCode-1"], grep="<lo que dice la traza>")` y cámbiala con
+`{"id": "PyCode-1", "code_edits": [{"old": "<texto exacto>", "new": "<arreglado>"}]}`. Si el
+`old` no aparece o se repite no se aplica nada y te dice dónde; la respuesta trae sólo las
+líneas cambiadas (`ediciones`).
 
 **Arregla con `mode="merge"` y sólo los nodos que tocas**, por su id REAL:
 

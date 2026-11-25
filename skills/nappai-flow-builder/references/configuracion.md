@@ -89,6 +89,37 @@ flujo, cambiando sólo textos o números (una plantilla repetida), la escritura 
 vez por esto. Si cambias la lógica (otras claves, otro cálculo), el aviso vuelve y sí hay que
 sondear.
 
+## Código y prompts largos: lee y cambia por trozos
+
+Con un código de más de ~100 líneas (o un prompt muy largo), **no lo leas entero ni lo reenvíes
+entero** para cambiar unas líneas: cada vuelta te cuesta el fichero completo dos veces y hace
+lento el turno. Hazlo como en un editor:
+
+1. **Busca** lo que vas a cambiar: `nappai_flow_inspect(scope="dto", node_ids=["PyCode-1"],
+   grep="def calcula", context=3)` (o `lines=[120, 180]` para un rango). Vuelve en
+   `code_fragmento`, numerado como `N<tab>texto`; el número y el tabulador NO son del código.
+2. **Edita** sólo ese trozo, con `mode="merge"`:
+
+```
+nappai_flow_apply(mode="merge", flow={"nodes": [
+  {"id": "PyCode-1", "code_edits": [
+    {"old": "    total = sum(precios)", "new": "    total = sum(precios) * (1 + iva)"}
+  ]}
+]})
+```
+
+- `old` es el texto EXACTO de ahora y tiene que aparecer **una sola vez**: si se repite, añade
+  líneas de alrededor (o `replace_all: true` si quieres cambiarlas todas). Si no aparece o se
+  repite, no se aplica NADA y `errores_del_dto` te dice en qué líneas está o se parece.
+- Varias ediciones van en la misma lista y se aplican en orden. Para añadir líneas, pon en `old`
+  la línea junto a la que van y repítela en `new` con lo añadido; para borrar, `new: ""`.
+- La respuesta no te devuelve el código: `ediciones` trae las líneas cambiadas, numeradas, y el
+  nodo de `flujo` sólo `code_lineas`. Pasan las mismas guardas que con `code` (sondeo, sintaxis).
+- `prompt_edits` hace lo mismo con el `prompt` del agente y `prompts_edits` (`{campo:
+  [{old, new}]}`) con los de `prompts`.
+- `code` entero sigue siendo lo normal para un nodo NUEVO o un código corto, y para reescribirlo
+  de arriba abajo. No mezcles `code` y `code_edits` en el mismo nodo.
+
 ## El agente opina; el conjunto y los números los pone el código
 
 Cuando un flujo lleva agente, hay que repartir el trabajo antes de escribirlo. El reparto no es de

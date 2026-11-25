@@ -647,6 +647,11 @@ cambio partiendo de ese valor y conservando lo del otro. Si no sabes qué debe q
 Para no llegar ahí, lee en esta conversación (`scope="dto"` o `scope="component"`) cualquier
 prompt, código o texto que ya exista antes de cambiarlo. Nunca lo reescribas de memoria.
 
+**Código o prompt largo (más de ~100 líneas): por trozos.** Localiza con
+`nappai_flow_inspect(scope="dto", node_ids=[...], grep="…")` (o `lines=[desde, hasta]`) y
+cambia con `code_edits: [{old, new}]` (`prompt_edits`/`prompts_edits` para prompts) en vez de
+reenviar el texto entero. Detalle en `references/configuracion.md`.
+
 ## Nombra al crear
 
 Pon el `name` del nodo. Para renombrar uno que ya existe, declara su id real con el `name`
