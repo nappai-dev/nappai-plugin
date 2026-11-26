@@ -247,6 +247,12 @@ Tres fallos de configuración de On Error que no dan error:
 Y si un API Request que antes devolvía el `status_code` como datos ahora para el flujo, es que
 tiene On Error activo: con él, un 4xx/5xx es un fallo.
 
+**El run paró en un nodo de servicio que estaba en `Stop flow`.** Arregla la causa primero (la
+credencial, la URL, el servicio). Después, como ese fallo volverá a pasar algún día, pregunta a
+la persona qué quiere que pase la próxima vez, con las opciones del plan (`nappai-plan`, «Qué
+pasa si falla cada servicio»): avisar y no seguir, seguir con un valor o parar. No le pongas
+On Error por tu cuenta, y no lo dejes sin preguntar.
+
 **Un campo tenía que ser dinámico y sale fijo, vacío o con la llave literal.** Tres causas, y
 el diagnóstico es distinto en cada una:
 
