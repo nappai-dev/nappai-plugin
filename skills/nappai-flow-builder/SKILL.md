@@ -432,6 +432,39 @@ cablea cada rama directamente, sin router detrás.
 - Sin entrenar aciertan bien categorías con descripciones claras y peor escalas y sí/no; las
   descripciones de `options` son lo que el modelo compara con el texto: escríbelas concretas.
 
+## Cambiar código de un repositorio: un agente de código, no un PyCode
+
+Cuando piden que algo **lea, arregle o cambie el código de un repositorio** (arreglar un bug,
+escribir pruebas, revisar un cambio, «programar por voz»), el nodo es un agente de código:
+`ClaudeAgent`, `CodexAgent`, `AntigravityAgent` u `OpenCodeAgent`. Trabaja en su propio
+contenedor aislado, clona el repo, ejecuta comandos y devuelve la respuesta y los ficheros
+cambiados. Elige por la credencial que el usuario ya tenga (Claude, Codex, Antigravity, OpenCode);
+la ficha de cada uno (`nappai_catalog get`) dice qué campos rellenar.
+
+- Como herramienta de un `NappaiAgent` o de un `VoiceAgent`: `component_as_tool` → `tools` del
+  agente, con `tool_args` para `instruction` (y `session_name`/`new_session` si el agente debe
+  elegir la sesión). Así se programa por chat o por voz.
+- El token de Git: que el usuario lo guarde como variable **secreta** del entorno del flujo y
+  cablea un nodo `EnvironmentVariable` (esa clave) a **Git Access Token**, que tiene conector.
+  Nunca en la instrucción, nunca escrito en el nodo y nunca pedido por el chat.
+- Lo que sus comandos necesiten (tokens, URLs, contraseñas): **Environment Variables** (claves del
+  entorno del flujo, llegan como `$NOMBRE`) o **Credentials as Variables** (credenciales de la cuenta,
+  llegan como `CREDENCIAL_CAMPO`, p. ej. «GitHub» + `token` → `GITHUB_TOKEN`). El modelo ve los
+  nombres, nunca los valores.
+- **SSH o Docker en un servidor del usuario** (construir y subir una imagen allí, desplegar por SSH):
+  es SIEMPRE el campo **Infrastructure Credential** del propio agente (avanzado, grupo
+  Infrastructure), nunca un `SshClient` ni un PyCode con paramiko. La credencial «Infrastructure (SSH
+  and Docker)» la crea un **owner o admin** en Credenciales → Nueva: la ventana genera el par de
+  claves (la pública va a `~/.ssh/authorized_keys` del servidor), lee las huellas de los hosts y, si
+  hace falta, el Docker host `ssh://usuario@host` y el registry. Luego la elige él mismo en el nodo.
+  Tú no puedes crearla (`nappai_credentials` la rechaza) ni activarla por él: explícale esos pasos.
+- **Nunca pidas por el chat una clave privada, un token ni una contraseña**: van en la ventana de
+  Credenciales o en una variable secreta del entorno.
+- La **suscripción de Claude o de Google** solo existe en cuentas internas de prueba: no la
+  ofrezcas. Si una ejecución falla con `needs_sign_in`, pásale al usuario el enlace del error (o el
+  botón «Sign in to …» del nodo); el código lo pega él en **Sign-in Code**, nunca tú.
+- Ejecutarlo cuesta tokens del proveedor y arranca un contenedor: pide permiso antes de probarlo.
+
 ## Quien lee texto de fuera no escribe
 
 Si un agente lee texto que ha escrito alguien de fuera —correos, mensajes de cliente, formularios,
