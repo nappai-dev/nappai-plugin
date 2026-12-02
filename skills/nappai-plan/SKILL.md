@@ -284,13 +284,83 @@ botón «Sí, pero en Postgres» sin la tabla de Postgres a la vista no se puede
 
 Y con eso, la regla del punto 6 se aplica a la letra: **lo que no se enseñó no se monta**.
 
+### Qué pasa si falla cada servicio: se PREGUNTA en el plan
+
+Cada nodo que habla con un servicio de fuera —una base de datos, el correo, una hoja, una API,
+un CRM, el agente o el modelo que escribe un texto— puede fallar: una credencial caducada, el
+servicio caído, el cupo agotado. Sin hacer nada, el flujo se para y el fallo sólo se ve en el
+historial de ejecuciones, donde nadie mira. Aquí se quiere lo contrario: **que los fallos queden
+controlados siempre que se pueda**, con el **On Error** de cada nodo (cómo se monta cada modo,
+en `nappai-flow-builder`).
+
+Qué hacer con un fallo lo decide la persona, no tú. **Por cada servicio que toca el flujo**,
+pregunta qué quiere que pase si falla, con opciones concretas:
+
+- **Avisar y no seguir por ese camino** (`Route to Error output`, con la rama colgada de
+  `error_output`): un correo o un mensaje con el error y qué se estaba haciendo; en un flujo de
+  chat, la respuesta a quien escribió. Es la buena casi siempre: ponla la primera, como
+  recomendada, y di a dónde llegaría el aviso.
+- **Seguir con un valor de sustitución** (`Continue with default value`): el informe sin la
+  parte que no se pudo generar, una lista vacía. Sólo si el resto del flujo tiene sentido sin
+  ese dato; di cuál sería el valor.
+- **Reintentar antes** (`on_error_retries`): se suma a cualquiera de las otras. Sólo repite los
+  fallos de conexión, 429 y 503; si el servicio suele fallar de otra forma, dilo.
+- **Parar el flujo** (`Stop flow`): el fallo queda sólo en el historial. Ofrécela, diciendo qué
+  se pierde.
+
+Cómo se pregunta:
+
+- **Nombra el servicio y el paso**: «Si la base de datos no responde al leer las facturas, ¿qué
+  hago?», no «¿cómo gestiono los errores?». Una pregunta por servicio; si varios van a llevar
+  la misma respuesta, una sola pregunta que los nombre a todos.
+- **El aviso tiene que poder llegar**: por un canal para el que la persona tenga credencial (el
+  correo que ya usa el flujo, por ejemplo) y a la dirección que diga ella; no la inventes. Y si
+  el que falla es el propio aviso, no hay a quién avisar: ese nodo lleva su error al resultado
+  de la ejecución (o se queda en `Stop flow`, y se dice).
+- **Ofrece todas las que tengan sentido para ese servicio**, no dos: avisar (¿por dónde?),
+  seguir con un valor (¿cuál?), reintentar y parar. Recortar a «avisar o parar» decide por ella.
+- **Va con las demás conformidades, antes de construir**, no al montar ni al cerrar.
+- **Si la persona no quiere preguntas** («no me preguntes nada», «decide tú») o el panel está en
+  modo automático, eso NO es permiso para dejar los fallos sin controlar: decide tú la opción
+  recomendada en cada servicio —avisar por el canal que ya usa el flujo (o, en un chat,
+  contestar a quien escribe) y no seguir—, ponla en la tabla del plan como decisión tuya y
+  cuéntalo en el cierre para que la pueda cambiar. Que no quiera preguntas tampoco quita las que
+  son suyas siempre: la carpeta y la credencial se preguntan igual.
+- Si el encargo ya dice qué hacer con un fallo («si el ERP no responde, no hagas nada y
+  avísame»), no lo vuelvas a preguntar: ponlo en el plan tal cual y pregunta por los demás
+  servicios.
+
+El plan lo recoge en una tabla, que es lo que se monta después:
+
+| Servicio | Paso (nodo) | Si falla | A dónde va el error |
+|---|---|---|---|
+| MySQL | Leer facturas | avisar y no seguir | correo a finanzas@… |
+| OpenAI | Escribir el resumen | seguir sin el resumen | — (valor vacío) |
+| Gmail | Enviar el informe | dejarlo en el resultado | salida de la ejecución |
+
+Donde NO se puede, se dice en una línea del plan y no se pregunta:
+
+- Los nodos sin On Error: Chat Input/Output, Text Input/Output, los Webhook y demás
+  disparadores, Webhook Response, los routers, Loop y los nodos de voz.
+- Un modelo conectado a un agente por `llm`: el que falla es el agente, y el On Error va en él.
+- Una tool de un agente no tiene rama que cablear: con `Route to Error output` el error le
+  llega al agente como resultado de la tool. Pregunta igual qué debe hacer el agente entonces,
+  y ponlo en su prompt.
+- Un API Request cuyo `status_code` decide el camino: un 404 ahí es un dato, no un fallo. Si
+  además hay que avisar cuando la API cae, eso también va por `status_code` (en `Stop flow` el
+  API Request devuelve la caída como dato: 408 o 500), con un router; nunca metiendo la llamada
+  en un Python Code. Explícalo en una frase del plan.
+- Los modelos de decisión (Laya, Jev, OpenAI/Inworld Decisions): sólo admiten reintentos.
+- Los pasos internos (Python Code, Prompt, Merge, Parse Data…) no son servicios: no se
+  pregunta por ellos salvo que el encargo lo pida.
+
 ### Los casos de prueba van en el plan
 
 Cada flujo del plan lleva de 2 a 5 **casos de prueba**: una entrada concreta y qué tiene que
 salir. Al menos uno normal, uno de borde (entrada vacía, larga, en otro idioma, sin resultados)
-y, si el flujo puede fallar de forma esperable, uno de error. Si el encargo dice qué hacer cuando
-un paso falla (avisar, seguir con un valor, reintentar), ponlo en el plan como el **On Error** de
-ese nodo, con su modo, y no como un nodo de código. Para cada caso, elige cómo se comprueba:
+y, si el flujo puede fallar de forma esperable, uno de error. Lo que la persona contestó sobre
+los fallos (arriba) va en el plan como el **On Error** de cada nodo, con su modo, y no como un
+nodo de código. Para cada caso, elige cómo se comprueba:
 
 - **Salida exacta o un fragmento** (`equals` / `contains`) cuando la respuesta es fija: un id,
   una categoría, un «sí/no».
@@ -355,6 +425,9 @@ Antes de enseñarlo, busca estos fallos, que son los que más caros salen:
   **nappai-plataforma**): que la persona decida si lo quiere y de cuánto. Si ya tiene uno, mira
   con `scope='limits', action='list'` si el flujo nuevo cabe en él; si no cabe, avisa de que se
   parará a mitad de mes.
+- **Un servicio sin decidir qué pasa si falla.** Cada nodo que habla con un servicio de fuera
+  tiene su fila en la tabla de fallos, con lo que contestó la persona. Uno que se queda en
+  `Stop flow` sin que nadie lo haya elegido es un fallo que sólo verá el historial.
 - **Una carpeta sin decidir.** El flujo se crea al cerrar el plan, así que sin carpeta acabará
   sin ninguna y el usuario tendrá que buscarlo. Moverlo después es una llamada
   (`nappai_flow(action="relocate")`), pero preguntarlo ahora cuesta una opción más en la MISMA
@@ -364,7 +437,8 @@ Antes de enseñarlo, busca estos fallos, que son los que más caros salen:
 
 Presenta el plan y **pregunta con opciones concretas**, nunca en prosa abierta, con
 `AskUserQuestion`: caben **hasta 4 preguntas en una llamada**, así que agrupa las conformidades
-en vez de encadenar turnos (proveedor del modelo, proveedor del servicio, cadencia, carpeta). Si
+en vez de encadenar turnos (proveedor del modelo, proveedor del servicio, cadencia, carpeta, qué
+hacer si falla cada servicio). Si
 el usuario no responde a lo que preguntas, no supongas: vuelve a preguntar.
 
 La persona contesta con lo que tiene en pantalla, no con lo que piensas: si la pregunta aprueba

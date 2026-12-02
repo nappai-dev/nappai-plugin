@@ -285,8 +285,22 @@ contesta "No encontrado"»), una búsqueda sin resultados o una respuesta vacía
 con un router sobre el dato (`status_code`, la lista vacía), con el On Error en `Stop flow`. Activar
 On Error en un API Request convierte ese 404 en un fallo y lo mezcla con un 500 o un timeout.
 
+Y cuando el mismo API Request tiene las dos cosas —un 404 que es un dato **y** una caída que hay
+que avisar—, se monta así: On Error en `Stop flow`, porque así el API Request **no falla nunca**
+(un timeout llega como dato con `status_code` 408 y un fallo de conexión con 500), y un router
+sobre `status_code`: 2xx → respuesta normal, 404 → «no encontrado», el resto → la rama de la
+caída (el aviso). **No metas la llamada en un Python Code** con `requests` y try/except para
+esquivar el conflicto: se pierde el componente, sus reintentos y su traza. Explícale el porqué a
+la persona en una frase del plan.
+
 Reglas que el motor no perdona y que no avisan:
 
+- **El On Error va en el nodo que LLAMA al servicio, no en el que se le entrega.** Un modelo
+  conectado a un agente por `llm` (o un embedding a un vector store) sólo se construye; la
+  llamada a OpenAI la hace el AGENTE. Un On Error en el modelo no gestiona nada: si el agente
+  está en `Stop flow`, el flujo para y la rama del modelo no corre nunca. «Si falla la IA…» va
+  en el agente. Y si reestructuras —envuelves en un agente un modelo que iba suelto, cambias un
+  nodo por otro—, **mueve con él su On Error y su rama**: es el olvido más fácil y no da error.
 - **`Route to Error output` y la arista desde `error_output` van JUNTAS, en la misma llamada.** Sin
   arista desde `error_output`, el modo se porta como `Stop flow`. Con la arista pero el modo en
   `Stop flow`, esa rama no se ejecuta nunca. Cuando el nodo va bien, la rama Error no corre; cuando
@@ -326,8 +340,41 @@ Reglas que el motor no perdona y que no avisan:
 - Un nodo guardado antes de que existiera On Error no tiene estos campos: si `configure` dice que
   no existe `on_error`, ese nodo necesita refrescarse en el editor (o recrearse).
 
-No toques On Error en los nodos donde nadie pidió nada: `Stop flow` es lo correcto por defecto, y
-un fallo silenciado con un valor por defecto es un dato falso que nadie verá.
+**Cada nodo de servicio lleva su On Error, como se aprobó en el plan.** El plan trae la tabla de
+qué hacer si falla cada servicio (ver `nappai-plan`): móntala entera, con el modo y la arista
+desde `error_output` en la MISMA llamada de `nappai_flow_apply` que crea el nodo, no en una
+pasada al final. La rama de aviso dice qué paso falló y el `text` del error; varias ramas pueden
+llegar al mismo aviso si su entrada admite varias conexiones (si no, un `MergeData` antes).
+
+Si añades un nodo de servicio que el plan no cubría (un cambio posterior, un encargo sin plan),
+pregunta antes qué hacer si falla, con las mismas opciones que en el plan; no lo dejes en
+`Stop flow` callado. Lo que NO haces por tu cuenta: poner un valor por defecto que nadie pidió
+(un fallo silenciado es un dato falso que nadie verá), ni activar On Error en los pasos
+internos (Python Code, Prompt, Merge…) sin que lo pidan.
+
+La guarda te ayuda: la respuesta de `nappai_flow_apply` trae en `reparacion`
+**`on_error_problems`** (un On Error que no hace lo que parece: en el modelo en vez de en el
+agente, `Route` sin arista, rama sin modo) y **`servicios_sin_on_error`** (nodos de servicio en
+`Stop flow` sin reintentos). Lo primero es un fallo: arréglalo antes de cerrar. Lo segundo es un
+recordatorio: cada uno tiene que ser una decisión de la persona —o tuya y dicha, si no quiso
+preguntas (`nappai-plan`)—, nunca un olvido. Cuando hay algo de esto, la respuesta trae además
+**`aviso_on_error`** con lo que hay que hacer: mientras lo traiga, no has terminado.
+
+Antes de cerrar, repasa el lienzo con `nappai_flow_inspect`: cada nodo de servicio con su
+`on_error` y, si es `Route to Error output`, con su arista desde `error_output` (salvo que sea
+una tool de un agente). El informe de cierre lleva SIEMPRE esta tabla, con TODOS los servicios,
+también los que paran. **No la reconstruyas de memoria: la respuesta de cada
+`nappai_flow_apply` trae `tabla_si_falla`, calculada del lienzo tal como quedó.** Cópiala de
+la última; sólo puedes poner delante de cada nodo el servicio («MySQL — Pedidos de ayer»):
+
+| Si falla… | Qué pasa | A dónde llega el aviso |
+|---|---|---|
+| MySQL (leer pedidos) | no sigue | correo a ventas@… |
+| OpenAI (agente del resumen) | manda los pedidos sin resumen | — |
+| Gmail (enviar el resumen) | para el flujo | historial de ejecuciones |
+
+Y debajo, los nodos donde no se pudo y por qué. Si no pudiste provocar el fallo para probar la
+rama de error, dilo con esas palabras.
 
 ## Un solo agente: el `NappaiAgent`
 
