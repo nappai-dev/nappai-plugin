@@ -98,7 +98,7 @@ es el elemento.
 | Chat Trigger (107) | `ChatInput` + `ChatOutput` al final (en n8n el chat responde solo) |
 | Form Trigger (77) | `Webhook`: el formulario lo pone el usuario (Typeform, Google Forms, su web). Si era Google Forms o Typeform, sus `*Webhook` |
 | `<Servicio>Trigger` (Gmail, Telegram, Drive, WhatsApp…) | Su `*Webhook` si existe; si no, programación + lector |
-| Google Sheets Trigger (26) | Programación + `GoogleSheetReader`, y marcar lo procesado (patrones §10) |
+| Google Sheets Trigger (26) | Programación + `GSheetCellComponent` (leer filas), y marcar lo procesado (patrones §10) |
 | Execute Workflow Trigger (58) | Entrada del sub-flujo: `TextInput`/`ChatInput`. Se llama con `SubFlow`, una vez desplegado |
 | Error Trigger (17) | Sin par (patrones §11) |
 
@@ -114,7 +114,7 @@ es el elemento.
 | Split In Batches / Loop Over Items (132) | Casi siempre sobra: modo lote. `Loop`/`LoopEnd` sólo con estado entre vueltas. Un «batch + Wait» para no saturar una API → un PyCode con `time.sleep` entre llamadas |
 | Wait (210) | `Wait`. Si espera un webhook de reanudación («resume on webhook»), no tiene par: explícalo |
 | Limit, Sort, Remove Duplicates | `SliceData` / PyCode |
-| Date & Time | PyCode con `datetime`, o `CurrentDate` |
+| Date & Time | PyCode con `datetime` (`CurrentDate` es beta: no se ofrece) |
 | HTML (61) / Markdown / XML | `WebScraper` o un PyCode con BeautifulSoup / `markdown` / `xml_to_data` |
 | Extract From File (83) / Convert To File (38) | `File`, `PdfExtractor`, `CSVtoData` / `CsvWriter`, `XlsWriter`, `PdfWriter` |
 | No Op (130) | Se quita. Si cerraba una rama, esa rama termina en su propia salida (patrones §2) |
@@ -150,7 +150,7 @@ es el elemento.
 | OpenAI / Anthropic / Gemini / Groq / Ollama / OpenRouter Chat Model | `OpenAIModel`, `AnthropicModel`, `GoogleGenerativeAIModel`, `GroqModel`, `OllamaModel`, `OpenRouter` → puerto `llm`. El modelo exacto, en `model.value` |
 | OpenAI (nodo de acción, 271) | `OpenAIModel` o `NappaiAgent` según la operación (texto, imagen → `DallEImageGenerator`; transcribir audio → `OpenAiWhisper`, generar audio → `OpenAITextToSpeech`. `OpenAISTT`/`OpenAITTS` NO: son el oído y la voz del Voice Agent y no procesan un fichero) |
 | Basic LLM Chain (134) | `NappaiAgent` sin tools, o modelo + `Prompt` |
-| Window Buffer / Postgres / Redis Memory | Dentro del agente: `memory_strategy` (patrones §8) |
+| Window Buffer / Postgres / Redis Memory | Dentro del agente: `use_checkpointer` (patrones §8) |
 | Structured Output Parser (157) | `StructuredOutputComponent`, o `structured_output_schema` del agente |
 | Text Classifier, Sentiment Analysis | `Laya` / `Jev` |
 | Information Extractor | `ExtractData` / `TrustcallExtractor` |
@@ -175,7 +175,7 @@ La IR traduce lo traducible y da pistas («≈») para el resto:
 | `{{ $('Nodo').item.json.x }}` | `{x}`, si ese dato te llega por la entrada (patrones §1) |
 | `{{ $json.lista[0].x }}` | `{lista.0.x}` según la IR, pero compruébalo con `nappai_probe` |
 | `{{ $fromAI("x", "desc") }}` | Un `tool_args` `x` con esa descripción |
-| `{{ $now }}`, `{{ $today… }}` | `CurrentDate` o un PyCode |
+| `{{ $now }}`, `{{ $today… }}` | Un PyCode con `datetime` |
 | `{{ $env.X }}` | `env.get("X")` en un PyCode |
 | Cualquier otra con métodos JS (`.toUpperCase()`, `.split()`, ternarios…) | Un campo calculado antes en un PyCode |
 

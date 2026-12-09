@@ -130,7 +130,9 @@ Búscalo con `nappai_catalog(action="search", query="outbound call")` y lee su c
 La salida `call` devuelve `status`: `answered`, `busy`, `no_answer` o `failed`, además de
 `reason` y `call_id`. **Ramifica por ella**: si no contesta, reintentar más tarde, mandar un
 correo o un SMS, o escalar a una persona. Ese es el «si no responde, escala» de los casos de
-seguridad del viajero. Un buzón de voz cuenta como `answered`.
+seguridad del viajero. Un buzón de voz cuenta como `answered`, pero el informe lo distingue:
+con `detect_voicemail` (encendido por defecto) y un modelo en `llm`, `voicemail` es `true` y la
+llamada se cuelga (o deja `voicemail_message`). Ramifica también por `voicemail`.
 
 Lo que necesita para marcar, en este orden:
 

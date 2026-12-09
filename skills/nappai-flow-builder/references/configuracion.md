@@ -224,31 +224,18 @@ cuenta no tiene ninguno— está allí.
 ## Pregúntale al servicio, no al usuario
 
 Cuando te falte un nombre de tabla, de columna, de hoja, de canal o de etiqueta, **consúltalo**
-en vez de preguntar:
+en vez de preguntar: con un nodo del lienzo que lo lea —la operación de listar o leer del propio
+componente, o una `Custom Query` de solo lectura— y `nappai_probe(mode="run")`. Así la consulta
+queda dentro del flujo, con su credencial y su permiso de ejecución. (`nappai_read_service`, que
+lo hacía fuera del lienzo, se retiró el 2026-08-24.)
 
-```
-nappai_read_service(
-  component_id="Postgres-1",
-  code="import psycopg2\n...\nreturn tablas",
-  looking_for="las tablas de la base de candidatos"
-)
-```
+Lee el resultado así:
 
-Ejecuta Python de solo lectura en un contenedor aislado, con la credencial del componente en el
-dict `env`. Las dependencias se deducen de tus `import`, así que `packages` solo sirve para
-fijar versiones. La condición de solo lectura se **verifica**: el código que escribe se rechaza
-antes de descifrar la credencial.
-
-Pide permiso **por sesión y por servicio** — autorizar Postgres no autoriza Gmail. Y si la
-consulta no da el dato, la propia tool habla con el usuario.
-
-Los fallos vienen clasificados, y cada clase se trata distinto:
-
-- **credencial** — el servicio rechazó la clave o no se le alcanza. La tool emite el listado de
-  credenciales del usuario. No reescribas el SQL: la consulta estaba bien.
+- **credencial** — el servicio rechazó la clave o no se le alcanza. Revisa la credencial con
+  `nappai_credentials`; no reescribas el SQL: la consulta estaba bien.
 - **contenido** — la tabla o la columna no existe, o el resultado vino vacío. Un `[]` es una
   respuesta VÁLIDA («he mirado y no hay»), no un error. No pruebes variantes del nombre a
-  ciegas: la tool ya le está preguntando al usuario cómo seguir.
+  ciegas: pregúntale a la persona.
 - **código** — `NameError`, `SyntaxError`, `KeyError`. Este sí es tuyo: corrígelo y reintenta.
 
 Cuando el usuario te dé un dato que sí conocías que faltaba y no está en el servicio,
@@ -271,9 +258,7 @@ nappai_flow_apply(mode="merge", flow={"nodes": [
 nappai_probe(mode="run")
 ```
 
-Es de solo lectura, así que pasa la guarda de escritura. Vía `nappai_read_service` también sale,
-pero necesita runner y permiso por servicio; el `information_schema` no necesita ninguno de los
-dos. Los componentes SQL además ya traen `get_table_columns_with_types`, que es lo que alimenta
+Es de solo lectura, así que pasa la guarda de escritura. Los componentes SQL además ya traen `get_table_columns_with_types`, que es lo que alimenta
 `describe_table` del asistente de código: ahí el `data_type` de un `text[]` sale como `ARRAY`.
 
 **Por qué es obligatorio y no una buena práctica:** en Postgres, `COALESCE(col, 'sin datos')`
@@ -298,28 +283,16 @@ Columnas que suenan a texto y casi nunca lo son: `technologies`, `achievements`,
   encadenarlas. Una
   consulta de 100 líneas ejecutada una sola vez esconde todos sus fallos detrás de un error.
 
-### Un `%` literal rompe la consulta antes de llegar al motor
+### Un `%` literal en MySQL: escríbelo tal cual
 
-En MySQL el driver interpola los parámetros con `%s`, así que **cualquier `%` literal dentro de
-`custom_query` se toma por un marcador** y la consulta muere sin llegar a la base:
+El `Custom Query` de MySQL dobla él mismo cada `%` antes de mandarlo (desde el 2026-11-16), así
+que `LIKE 'ag%'` funciona escrito así. No lo dupliques a mano: hoy da lo mismo por casualidad.
+Ojo con `format('%s', col)` de más arriba: eso es de Postgres; en MySQL usa `CONCAT`.
 
-```
-Error executing custom query: not enough arguments for format string
-```
+### Una sentencia por nodo
 
-El caso de siempre es `LIKE 'ag%'`. Se arregla **duplicándolo** —`LIKE 'ag%%'`, comprobado: da el
-mismo resultado que el equivalente sin comodín— o esquivándolo con `LEFT(col, n) = '...'`.
-Ojo con `format('%s', col)` de más arriba: eso es de Postgres, y en MySQL hay que escribirlo
-`'%%s'` o cambiarlo por `CONCAT`.
-
-**Por qué merece regla propia:** el mensaje habla de un «format string», así que suena a fallo de
-Python y no de SQL, y se pierde el rato buscando el error en el sitio equivocado. Si lo ves,
-busca el `%` antes de tocar nada más.
-
-### Una sentencia por nodo: las demás se ignoran en silencio
-
-`custom_query` **acepta varias sentencias separadas por `;` y ejecuta sólo la PRIMERA**, sin error y
-sin aviso. Comprobado con `SELECT 1 AS primera; SELECT 2 AS segunda`: devuelve únicamente `primera`.
+`custom_query` **ejecuta una sola sentencia**: con varias separadas por `;` el nodo falla con
+«Only one SQL statement can run at a time; put each statement in its own node.»
 
 Así que un nodo, una sentencia. Cuando hagan falta varias en orden —crear, luego sembrar, luego
 comprobar— se ponen en nodos distintos y **se encadenan por `mapping_data`**, que es lo que fuerza
@@ -330,10 +303,12 @@ tocó el anterior, y con `UPDATE … LIMIT 1` eso da la reserva de trabajo de un
 Para que la cadena no se corte a mitad, los nodos DML llevan `skip_if_empty_input=false` y
 `skip_branch_if_empty_output=false`: un `UPDATE` que no toca ninguna fila no debe matar el resto.
 
-**Y el componente veta el DDL, no sólo el borrado.** `CREATE TABLE` se rechaza igual que `DROP` con
-`Query contains dangerous operation`, así que **NappAI no puede crear el esquema donde va a
-escribir**. Si un proyecto necesita tablas nuevas, eso se reporta al usuario como lo que es —una
-cosa que el producto no hace— y se decide con él; no se resuelve por consola.
+**Y los componentes principales vetan el DDL, no sólo el borrado.** En MySQL, Postgres, libSQL y
+SQL Server (los no legacy) `CREATE TABLE` se rechaza igual que `DROP` con `Query contains dangerous
+operation`, así que con ellos **NappAI no puede crear el esquema donde va a escribir**. Otros nodos
+sí lo ejecutan (los legacy, `SQLExecutor`), así que depende del componente: compruébalo en su ficha
+antes de prometerlo. Si un proyecto necesita tablas nuevas, se decide con el usuario; no se
+resuelve por consola.
 
 ## Credenciales: la elige el USUARIO, no tú
 

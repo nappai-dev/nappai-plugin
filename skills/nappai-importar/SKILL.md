@@ -139,7 +139,7 @@ Las seis reglas que más han fallado al construir (detalle en `references/patron
    `boolean validator`.
 5. **Agente.** La pregunta entra por `arg_input`, el modelo va al puerto `llm` y las
    herramientas a `tools` en `tool_mode`. Cada `$fromAI(…)` del original es un `tool_args`. La
-   memoria la lleva el propio agente (`memory_strategy`).
+   memoria la lleva el propio agente (`use_checkpointer`, «Conversation Memory»).
 6. **Secretos.** Van en `env`, desde un environment asignado al flujo, nunca en el código.
    Tampoco valen las URLs con el token dentro.
 

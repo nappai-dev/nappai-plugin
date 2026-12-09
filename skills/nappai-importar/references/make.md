@@ -104,7 +104,7 @@ simples (`{{1.email}}` → `{email}`) y marca el resto con «≈ función de Mak
 | `custom-js:execute`, `onesaas:codejavascript` | PyCode (JS → Python, ver la chuleta de n8n.md) |
 | `gmail:*`, `google-email:*` | Gmail (`GmailMesageComponent`…), `GmailWebhook` |
 | `email:*` | `SmtpImap` |
-| `google-sheets:*` | `GoogleSheetReader`/`GoogleSheetWriter`/`GSheetCellComponent`. Ojo: en Make las columnas se mapean por letra o índice (`{{1.\`0\`}}` = columna A) |
+| `google-sheets:*` | `GSheetCellComponent` (filas y celdas) / `GSheetSPreadComponent` (hojas); `GoogleSheetReader`/`GoogleSheetWriter` son legacy y no se montan. Ojo: en Make las columnas se mapean por letra o índice (`{{1.\`0\`}}` = columna A) |
 | `airtable:*` (54) | `Airtable` |
 | `slack:*` | Componentes de Slack si están en la plataforma; si no, PyCode |
 | `datastore:*` | Una tabla SQL (libSQL o la base del cliente). Los datos guardados no se migran solos |

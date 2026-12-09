@@ -85,8 +85,8 @@ criterio.
 ## 4. Lo que NO es tu trabajo
 
 Averiguar los datos del usuario. Los nombres de sus tablas, sus hojas, sus canales o sus
-etiquetas no están en internet: eso se consulta al servicio con `nappai_read_service`, que es
-de **nappai-flow-builder**, o se le pregunta a él. No inventes un nombre plausible porque
+etiquetas no están en internet: eso se consulta al servicio desde un nodo del lienzo (lo hace
+**nappai-flow-builder**), o se le pregunta a él. No inventes un nombre plausible porque
 suene bien — un identificador inventado pasa todas las guardas y revienta al ejecutar.
 
 ## 5. Devuelve poco y con fuentes

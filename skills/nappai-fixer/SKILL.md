@@ -34,12 +34,12 @@ NappAI**.
   a mitad de un flujo.
 - **No ejecutes SQL por fuera.** Ni `docker exec ... mysql`, ni `psql`, ni un cliente externo, ni
   un script. Para saber que columnas tiene una tabla o que valores admite un enum, el camino es un
-  **nodo del lienzo** con `Custom Query` —o `nappai_read_service`—, y asi queda dentro del flujo.
+  **nodo del lienzo** con `Custom Query`, y asi queda dentro del flujo.
 - **Tablas o esquemas nuevos se PREGUNTAN antes**, con opciones concretas, y se crean con un
   componente de NappAI. Que el usuario apruebe QUE tablas no autoriza el COMO.
 
 Y hay una trampa que cierra el circulo: el componente SQL **veta las operaciones destructivas**
-—un `DROP TABLE` se rechaza con `Query contains dangerous operation`—, asi que una tabla creada
+—en los principales, un `DROP TABLE` se rechaza con `Query contains dangerous operation`—, asi que una tabla creada
 por consola **no se puede deshacer con las tools**. Saltarse la regla no es un atajo reversible.
 
 **Por que manda esta regla:** lo que se hace por fuera funciona, pero no demuestra nada. No queda
@@ -56,6 +56,7 @@ permite, así que fíjate en el alcance antes de llamar:
 |---|---|---|
 | Ejecutar el flujo y ver qué hizo | `mode="run"` | el flujo ENTERO. **No lleva `component_id`** |
 | Releer lo que pasó en la última ejecución | `mode="log"` | la traza de lo que lanzaste TÚ; `component_id` la acota, `attempt` elige la invocación |
+| Leer ENTERA la salida de un componente | `mode="log", full=true` | una invocación (la última, o `attempt`) sin la muestra de ~1200 caracteres; por páginas con `offset`/`limit` |
 | Saber qué forma tiene el dato que LLEGA a un nodo | `mode="execute"` | ejecuta **sólo hasta** ese nodo. Necesita `component_id` |
 | Lo mismo, sin ejecutar nada | `mode="observed"` | la forma que quedó de una ejecución anterior. Gratis, calla si no hubo ninguna |
 
@@ -132,6 +133,15 @@ suelta mientras depuras.
 componente. Te da lo que pasó componente a componente e invocación a invocación. **Lee antes de
 tocar**: cambiar algo porque «suena a que era eso» gasta las vueltas.
 
+La traza enseña **muestras**: unos 1200 caracteres por invocación, y lo que devolvió cada tool de
+un agente cortado a 500. Casi siempre basta. Cuando el diagnóstico pide TODO —una respuesta
+larga que se tuerce al final, un JSON roto a la mitad, lo que una tool devolvió de verdad, el
+error completo—, pide la salida entera de ESA invocación:
+`nappai_probe(mode="log", component_id=…, full=true)`. Llega por páginas: lee `texto` y, mientras
+`next_offset` no sea `null`, vuelve a llamar con `offset=<next_offset>` (`limit` = caracteres
+por página, 8000 por defecto, 20000 como mucho). Pide sólo las páginas que necesites: una salida
+de cientos de KB entera te llena el contexto.
+
 **4. Corrige. 5. Vuelve a leer la guarda.** Cada corrección pasa por `nappai_flow_apply`, que la ejecuta al cerrar: lee su `reparacion`
 antes de reejecutar. Corregir y reejecutar sin pasar por la guarda puede dejar el flujo
 estructuralmente peor entre vueltas.
@@ -157,11 +167,9 @@ Al **publicar** (`nappai_platform(kind="versions", action="publish")`), la respu
 
 **Falla contra un servicio externo.** La causa número uno es un identificador equivocado: una
 tabla que no existe, una columna mal escrita, una hoja que no es ésa. Eso se diagnostica
-**consultando el servicio**, no releyendo la traza:
-
-```
-nappai_read_service(component_id="Postgres-1", code="…", looking_for="…")
-```
+**consultando el servicio** desde un nodo del lienzo (una `Custom Query` de solo lectura, o la
+operación de listar/leer del componente) ejecutado con `nappai_probe(mode="run")`, no releyendo
+la traza.
 
 **El SQL revienta por un TIPO, no por un nombre.** Si la traza trae `malformed array literal`,
 `invalid input syntax for type integer` o `cannot cast type`, la tabla y las columnas eran

@@ -143,7 +143,8 @@ que pregúntalo.
     table_name = '{{ $fromAI("table_name") }}'`): pon la plantilla en la descripción del arg y
     deja que el agente mande la consulta entera.
 - **Memoria** (Window Buffer, Postgres Chat Memory…): no es un componente aquí. Va en el propio
-  agente: `memory_strategy` = `Trim`, con `strategy_trim_memory_limit` ≈ la ventana del original.
+  agente: `use_checkpointer` («Conversation Memory») encendido. La ventana del original no se
+  copia: el agente no tiene ese ajuste.
 
 ## 9. Secretos
 
@@ -165,7 +166,7 @@ casos salían iguales.
 
 ## 10. Programación y disparadores de sondeo
 
-- **No hay componente de cron.** El flujo arranca con algo autosuficiente: `CurrentDate`, un
+- **No hay componente de cron.** El flujo arranca con algo autosuficiente: un PyCode que dé la fecha, un
   `TextInput`, o el propio lector (Sheets Get, SQL Get). La programación va con
   `nappai_platform(kind="schedules", action="create")` en **UTC**, después de guardar.
 - **Disparadores de sondeo** («Watch rows» de Make, «New Spreadsheet Row» de Zapier, Google

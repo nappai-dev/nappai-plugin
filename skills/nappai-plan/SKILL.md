@@ -89,7 +89,7 @@ NappAI**.
   ENTEROS antes de preguntar: ver «Una estructura de datos se aprueba entera», en el punto 3.
 
 Y hay una trampa que cierra el circulo: el componente SQL **veta las operaciones destructivas**
-—un `DROP TABLE` se rechaza con `Query contains dangerous operation`—, asi que una tabla creada
+—en los principales, un `DROP TABLE` se rechaza con `Query contains dangerous operation`—, asi que una tabla creada
 por consola **no se puede deshacer con las tools**. Saltarse la regla no es un atajo reversible.
 
 **Por que manda esta regla:** lo que se hace por fuera funciona, pero no demuestra nada. No queda
@@ -122,7 +122,9 @@ explora los documentos, decide las técnicas por lo que encuentra y deja el plan
 
 Para cada flujo: qué lo dispara, qué componentes lo forman, cómo se cablean, qué credenciales
 hace falta y dónde se guarda. Nombra los componentes por su nombre REAL del catálogo —
-compruébalo con `nappai_catalog(action="search")`, no de memoria.
+compruébalo con `nappai_catalog(action="search")`, no de memoria. El plan lo lee la persona: si
+la búsqueda o el contrato traen `label`, es como ella ve ese componente o campo en su pantalla
+(«Agente», «Instrucciones», «Modo lote»), y es el que va en el texto del plan.
 
 ### «Qué lo dispara» tiene TRES respuestas, no dos
 
@@ -146,7 +148,7 @@ y sin dar error, que es peor que fallar. Un cron externo tampoco hace falta: la 
 programador propio.
 
 En el plan se declara `disparador: programación de plataforma (cron <expresión> UTC)`, y el
-flujo lleva un entry point autosuficiente — un componente de lectura, `CurrentDate`, o un
+flujo lleva un entry point autosuficiente — un componente de lectura, un PyCode que dé la fecha, o un
 `TextInput` con valor fijo. Un `ChatInput` vacío se ejecutaría con texto vacío: el mismo fallo
 silencioso con otro nodo.
 
@@ -273,7 +275,7 @@ Así que, antes de preguntar, enséñala con una **tabla por estructura**:
 - **Separa lo que pidió de lo que añades tú**, y di en una frase por qué añades cada cosa.
   «Nombre, email y lo que veas necesario» no te autoriza a que los añadidos pasen sin verse.
 - **Dónde y cómo se crea**: servicio, credencial y con qué nodo. Si NappAI no puede crearla
-  (el componente SQL rechaza `CREATE TABLE`, Excel no crea libros), dilo y propón cómo.
+  (los componentes SQL principales rechazan `CREATE TABLE`, Excel no crea libros), dilo y propón cómo.
 - **Para un JSON**: también la forma de lo anidado (las líneas de un ticket son una lista de
   `{descripcion, cantidad, precio}`), y los formatos de fecha, hora y moneda.
 

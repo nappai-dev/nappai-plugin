@@ -69,7 +69,7 @@ editor de Zapier.
 | Storage by Zapier | Una tabla SQL (libSQL). Los datos guardados no se migran solos |
 | Digest by Zapier | Una tabla donde se acumula + un flujo programado que la vacía y envía el resumen |
 | Email by Zapier | `SmtpImap` con una cuenta del usuario: Zapier enviaba desde sus servidores |
-| Sub-Zap | Un flujo aparte llamado con `RunFlow` (patrones §12) |
+| Sub-Zap | Un flujo aparte llamado con `SubFlow` (patrones §12) |
 | ChatGPT / AI by Zapier | `OpenAIModel` / `NappaiAgent`. Si sólo parsea, propón PyCode (patrones §6) |
 
 ## Lo que pierde la migración

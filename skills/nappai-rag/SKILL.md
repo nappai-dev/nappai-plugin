@@ -224,10 +224,9 @@ Todo se hace con `Neo4jGraphRAG`, un nodo por operación:
    respuesta** («no hay»): como mucho un reintento tras mirar el esquema. «Si vuelve vacía,
    prueba otra vez» deja al agente en bucle con una pregunta sin datos, y con un modelo local
    que razona (qwen3, deepseek-r1) cada vuelta tarda medio minuto y el turno no acaba nunca.
-   Con esos modelos, pon además un tope al agente: `enable_advanced_feature` →
-   `enable_model_call_limit` con `model_run_limit` 8 y `model_thread_limit` 0 (por defecto 10
-   por conversación: con memoria, el agente dejaría de responder a la undécima llamada). `Max
-   Iterations` no limita nada. Y desactiva `reasoning` en el nodo de Ollama: su `Timeout` no
+   Con esos modelos, pon además un tope al agente: `max_iterations` («Max Steps», 50 por
+   defecto, de 5 en 5) a 10 — son las llamadas al modelo de UN turno, no de la conversación.
+   Y desactiva `reasoning` en el nodo de Ollama: su `Timeout` no
    corta la llamada. Text2Cypher, Cypher Query y Graph Schema son de solo lectura.
 5. **La credencial `neo4jApi` la elige el usuario**, con el selector de credenciales de la
    plataforma, como cualquier otra: una por turno, y no está puesta hasta ver `applied`. Las

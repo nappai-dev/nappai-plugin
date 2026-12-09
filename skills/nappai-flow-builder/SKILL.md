@@ -65,7 +65,7 @@ NappAI**.
   se monta.
 
 Y hay una trampa que cierra el circulo: el componente SQL **veta las operaciones destructivas**
-—un `DROP TABLE` se rechaza con `Query contains dangerous operation`—, asi que una tabla creada
+—en los principales, un `DROP TABLE` se rechaza con `Query contains dangerous operation`—, asi que una tabla creada
 por consola **no se puede deshacer con las tools**. Saltarse la regla no es un atajo reversible.
 
 **Por que manda esta regla:** lo que se hace por fuera funciona, pero no demuestra nada. No queda
@@ -92,6 +92,13 @@ credencial (`nappai_credentials`, proveedor `<Servidor>-mcp`; la de un servidor 
 sin `data`), la herramienta en el campo `tool` y, si es tool de un agente, un `tool_args` por
 cada `arg_*` que tenga que rellenar la IA.
 
+**A la persona, los campos como los ve.** El dashboard dibuja componentes, campos, opciones y
+salidas en su idioma: el contrato, la búsqueda y `nappai_flow_inspect` traen esa etiqueta en
+`label` (y `opciones_en_pantalla`, `outputs_label`) cuando es otra que la del catálogo. Al
+hablarle, nómbralo con ella («activa **Otros agentes**», «rellena **Instrucciones**»), y si te
+nombra un campo así, es ése. Para escribir usa siempre el `name` y los valores de `options`: la
+etiqueta no se escribe nunca.
+
 ## La periodicidad NO se cablea
 
 Si el plan dice que el flujo se ejecuta cada cierto tiempo, no busques un nodo para eso: no
@@ -99,7 +106,7 @@ existe `ScheduledTrigger`, ni `Cron`, ni `Timer`. Y **no pongas un `Webhook` gen
 point** «para que algo lo llame»: sin payload devuelve `Data(data={})` y el flujo se ejecuta en
 vacío sin dar error.
 
-Monta el flujo con un entry point autosuficiente —un componente de lectura, `CurrentDate`, un
+Monta el flujo con un entry point autosuficiente —un componente de lectura, un PyCode que dé la fecha, un
 `TextInput` con valor fijo— y deja escrito en tu informe de cierre que queda pendiente crear la
 programación, con el cron exacto en UTC.
 
@@ -117,6 +124,38 @@ que estar ya persistido). Ahí no llegas tú: tu
 trabajo es la topología. Lo que sí es tuyo es no dejar el cron sin decir — quien cierre el flujo
 lo necesita para crear la programación, y un informe que dice «es periódico» sin la expresión
 obliga a volver a preguntarle la cadencia al usuario.
+
+## Un flujo como backend de una aplicación: `ApiEndpoint`
+
+Cuando una web o una app móvil tiene que llamar al flujo y esperar su respuesta («la API de mi
+app», «que mi front llame a…», varias rutas, GET además de POST), el disparador es
+**`ApiEndpoint`**, no `Webhook`. Un nodo con N rutas (`number_of_routes`; por ruta
+`route_i_a_method`, `route_i_b_path` con `{param}`, `route_i_c_name`, `route_i_d_schema`) y
+**una salida por ruta** (`route_1`, `route_2`…): sólo sigue la de la ruta llamada. Cada rama
+termina en su **`WebhookResponse`** (Respuesta HTTP) con su `status_code` (201 al crear, 404 si no
+existe, 401/403…). Lo de después de la Respuesta sigue en segundo plano sin hacer esperar a quien
+llamó (un email, un log).
+
+- **La petición** llega en la salida de la ruta como `path_params`, `query`, `body`, `headers`,
+  `user`, `files`: en modo lote se lee `{body.title}`, `{path_params.id}`, `{user.sub}`.
+- **Acceso**: la credencial `apiEndpointKey` (clave publicable en `x-api-key`; sin ella el
+  endpoint queda abierto: díselo) y `allowed_origins` (el dominio de la web). Es credencial: se
+  PREGUNTA como cualquier otra.
+- **Usuarios propios** (registro y login): `PasswordHash` con `Operation=Hash` en `/register`
+  (deja `password_hash` y quita la contraseña) y `Operation=Check` en `/login` (`data` = la ruta,
+  `stored_user` = el usuario leído de la base por su email; salidas `correct` / `incorrect`);
+  `correct` → `SessionToken` `Operation=Issue` (credencial `sessionTokenKey`) → Respuesta 200 con
+  el token; `incorrect` → Respuesta 401. Refresco: `SessionToken` `Operation=Verify` (salidas
+  `valid` / `invalid`) → otro `Issue`.
+- **Rutas protegidas**: `route_i_e_auth=true` (y `route_i_f_roles="admin"` si sólo algunos
+  roles). El endpoint comprueba el token ANTES de ejecutar (401/403); con `user_auth` = `Session
+  Token of this flow` lo valida con la credencial del `SessionToken` del flujo, y con `External
+  provider (JWKS)` con `jwks_url` (Auth0, Firebase, Supabase…).
+- **Chat que se escribe palabra a palabra**: modelo de lenguaje con `stream=true` →
+  `StreamingResponse` (no un agente: un agente contesta de una vez).
+- Para probarlo en el editor, `data` del `ApiEndpoint` es una **petición de prueba**
+  (`{"method": "GET", "path": "/tasks/42", "user": {...}}`). En producción hace falta
+  **desplegar**: la URL es `<API>/api/v1/endpoint/<flow_id>/<ruta>`.
 
 ## Un fichero que el usuario adjuntó entra por un Python Code
 
